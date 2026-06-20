@@ -12,9 +12,14 @@ from app.services.errors import AppError
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title="Bilingual Dubbing API", version="0.1.0")
+    allowed_origins = {
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        settings.web_origin,
+    }
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.web_origin],
+        allow_origins=sorted(allowed_origins),
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],

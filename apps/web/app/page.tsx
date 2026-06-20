@@ -1,8 +1,9 @@
 import { ProjectDashboard } from "@/components/project-dashboard";
-import { getApiHealth } from "@/lib/api";
+import { getApiHealth, getApiPreflight } from "@/lib/api";
 
 export default async function Home() {
   const health = await getApiHealth();
+  const preflight = await getApiPreflight();
 
-  return <ProjectDashboard initialHealth={health} />;
+  return <ProjectDashboard initialHealth={health} initialPreflight={preflight} />;
 }

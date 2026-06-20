@@ -23,10 +23,12 @@ import { blockModeLabels, createReviewBlock, toBlockWrite } from "@/lib/blocks";
 import {
   analyzeProject,
   type ApiHealth,
+  type ApiPreflight,
   type BlockValidationResult,
   createProject,
   deleteProject,
   diarizeProject,
+  getApiPreflight,
   type Job,
   listProjectBlocks,
   listProjectJobs,
@@ -149,12 +151,19 @@ function validationTone(validation: BlockValidationResult | null) {
   return validation.ok ? ("success" as const) : ("warning" as const);
 }
 
-export function ProjectDashboard({ initialHealth }: { initialHealth: ApiHealth }) {
+export function ProjectDashboard({
+  initialHealth,
+  initialPreflight,
+}: {
+  initialHealth: ApiHealth;
+  initialPreflight: ApiPreflight;
+}) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [blocks, setBlocks] = useState<MediaBlock[]>([]);
   const [validation, setValidation] = useState<BlockValidationResult | null>(null);
+  const [preflight, setPreflight] = useState<ApiPreflight>(initialPreflight);
   const [blockMessage, setBlockMessage] = useState<string | null>(null);
   const [projectName, setProjectName] = useState("");
   const [speakerMin, setSpeakerMin] = useState(1);
@@ -173,6 +182,13 @@ export function ProjectDashboard({ initialHealth }: { initialHealth: ApiHealth }
     [projects, selectedProjectId],
   );
   const visibleJobs = selectedProject ? jobs : [];
+  const ffmpegCheck = preflight.checks.find((check) => check.name === "ffmpeg");
+  const ffprobeCheck = preflight.checks.find((check) => check.name === "ffprobe");
+  const mediaToolsReady = ffmpegCheck?.ok === true && ffprobeCheck?.ok === true;
+  const mediaToolsMessage = mediaToolsReady
+    ? "FFmpeg и ffprobe доступны."
+    : "Нужны FFmpeg и ffprobe: без них видео загрузится, но анализ и транскрипция не запустятся.";
+  const uploadDisabled = !selectedProject || isPending || !mediaToolsReady;
 
   async function refreshProjects() {
     const nextProjects = await listProjects();
@@ -198,6 +214,10 @@ export function ProjectDashboard({ initialHealth }: { initialHealth: ApiHealth }
       setSpeakers([]);
       setSegments([]);
     }
+  }
+
+  async function refreshPreflight() {
+    setPreflight(await getApiPreflight());
   }
 
   useEffect(() => {
@@ -270,6 +290,11 @@ export function ProjectDashboard({ initialHealth }: { initialHealth: ApiHealth }
     if (!file || !selectedProject) {
       return;
     }
+    if (!mediaToolsReady) {
+      setError("Сначала установите FFmpeg и ffprobe, затем обновите диагностику.");
+      event.target.value = "";
+      return;
+    }
 
     setError(null);
     startTransition(async () => {
@@ -300,6 +325,10 @@ export function ProjectDashboard({ initialHealth }: { initialHealth: ApiHealth }
 
   function startAnalysis() {
     if (!selectedProject) {
+      return;
+    }
+    if (!mediaToolsReady) {
+      setError("Сначала установите FFmpeg и ffprobe, затем обновите диагностику.");
       return;
     }
 
@@ -476,7 +505,7 @@ export function ProjectDashboard({ initialHealth }: { initialHealth: ApiHealth }
             <h1 className="mt-1 text-3xl font-semibold tracking-normal">Панель проектов</h1>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary">
+            <Button onClick={refreshPreflight} type="button" variant="secondary">
               <Activity aria-hidden="true" className="size-4" />
               Диагностика
             </Button>
@@ -493,7 +522,7 @@ export function ProjectDashboard({ initialHealth }: { initialHealth: ApiHealth }
           </div>
         ) : null}
 
-        <section className="grid gap-3 md:grid-cols-3">
+        <section className="grid gap-3 md:grid-cols-4">
           <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4">
             <div className="flex items-center justify-between gap-3">
               <div className="text-sm font-medium text-[var(--muted)]">Backend</div>
@@ -505,6 +534,25 @@ export function ProjectDashboard({ initialHealth }: { initialHealth: ApiHealth }
               </StatusPill>
             </div>
             <p className="mt-3 text-sm text-[var(--muted)]">{initialHealth.message}</p>
+          </div>
+
+          <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-sm font-medium text-[var(--muted)]">Окружение</div>
+              <Activity aria-hidden="true" className="size-4 text-[var(--muted)]" />
+            </div>
+            <div className="mt-3">
+              <StatusPill tone={mediaToolsReady ? "success" : "warning"}>
+                {mediaToolsReady ? "Готово" : "Нужен FFmpeg"}
+              </StatusPill>
+            </div>
+            <p className="mt-3 text-sm text-[var(--muted)]">{mediaToolsMessage}</p>
+            {!mediaToolsReady ? (
+              <div className="mt-3 flex flex-col gap-1 text-xs text-[var(--muted)]">
+                <span>ffmpeg: {ffmpegCheck?.message ?? "не проверен"}</span>
+                <span>ffprobe: {ffprobeCheck?.message ?? "не проверен"}</span>
+              </div>
+            ) : null}
           </div>
 
           <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -597,19 +645,27 @@ export function ProjectDashboard({ initialHealth }: { initialHealth: ApiHealth }
           <div className="flex flex-col gap-3 border-b border-[var(--border)] px-4 py-3 md:flex-row md:items-center md:justify-between">
             <h2 className="text-base font-semibold">Проекты</h2>
             <div className="flex flex-wrap gap-2">
-              <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-medium hover:bg-[var(--surface-subtle)]">
+              <label
+                aria-disabled={uploadDisabled}
+                className={`inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-medium ${
+                  uploadDisabled
+                    ? "cursor-not-allowed opacity-55"
+                    : "cursor-pointer hover:bg-[var(--surface-subtle)]"
+                }`}
+                title={mediaToolsReady ? "Загрузить видео" : mediaToolsMessage}
+              >
                 <FileVideo aria-hidden="true" className="size-4" />
                 Загрузить видео
                 <input
                   accept=".mp4,.mov,.mkv,.webm,video/mp4,video/quicktime,video/webm"
                   className="hidden"
-                  disabled={!selectedProject || isPending}
+                  disabled={uploadDisabled}
                   onChange={uploadFile}
                   type="file"
                 />
               </label>
               <Button
-                disabled={!selectedProject?.source_filename || isPending}
+                disabled={!selectedProject?.source_filename || isPending || !mediaToolsReady}
                 onClick={startAnalysis}
                 type="button"
                 variant="secondary"

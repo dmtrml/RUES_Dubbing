@@ -25,7 +25,32 @@ Planned:
 - Node.js 22+
 - npm 10+
 - Python 3.13+
-- FFmpeg и ffprobe, доступные в `PATH` для последующих фаз
+- FFmpeg и ffprobe, доступные в `PATH`
+
+### FFmpeg / ffprobe на Windows
+
+`ffprobe` нужен уже в Phase 1 для проверки загруженного видео, а `ffmpeg` нужен в Phase 2 для извлечения аудио. Без них upload может пройти, но первый `PROBE` job завершится ошибкой.
+
+Установка через Chocolatey:
+
+```powershell
+choco install ffmpeg -y
+```
+
+Или через Winget:
+
+```powershell
+winget install Gyan.FFmpeg
+```
+
+Проверка после установки:
+
+```powershell
+ffmpeg -version
+ffprobe -version
+```
+
+После установки перезапустите backend и worker, чтобы новые PATH-настройки подхватились процессами.
 
 ## Установка
 
@@ -89,7 +114,7 @@ cd apps/web
 npm run dev
 ```
 
-Открыть `http://localhost:3000`.
+Открыть `http://localhost:3000` или `http://127.0.0.1:3000`.
 
 ## Проверки
 
@@ -142,7 +167,7 @@ npm run test:e2e
 
 ## Локальные URL-адреса
 
-- Фронтенд: `http://localhost:3000`
+- Фронтенд: `http://localhost:3000` или `http://127.0.0.1:3000`
 - API health (проверка работоспособности): `http://127.0.0.1:8000/api/v1/health`
 - API preflight (предварительная проверка): `http://127.0.0.1:8000/api/v1/preflight`
 - Документация OpenAPI: `http://127.0.0.1:8000/docs`

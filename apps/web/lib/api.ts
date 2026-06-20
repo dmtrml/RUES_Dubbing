@@ -3,6 +3,17 @@ export type ApiHealth = {
   message: string;
 };
 
+export type PreflightCheck = {
+  name: string;
+  ok: boolean;
+  message: string;
+};
+
+export type ApiPreflight = {
+  status: string;
+  checks: PreflightCheck[];
+};
+
 export type Project = {
   id: string;
   name: string;
@@ -157,6 +168,23 @@ export async function getApiHealth(): Promise<ApiHealth> {
     };
   } catch {
     return { ok: false, message: "API пока не запущен." };
+  }
+}
+
+export async function getApiPreflight(): Promise<ApiPreflight> {
+  try {
+    return await requestJson<ApiPreflight>("/preflight");
+  } catch {
+    return {
+      status: "warning",
+      checks: [
+        {
+          name: "backend",
+          ok: false,
+          message: "API пока не запущен.",
+        },
+      ],
+    };
   }
 }
 
