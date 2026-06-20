@@ -17,6 +17,9 @@ def test_mock_transcription_provider() -> None:
     result = provider.transcribe(Path("sample.wav"))
 
     assert result.language == "unknown"
+    assert result.provider == "mock"
+    assert result.words
+    assert result.segments
     assert "sample.wav" in result.text
 
 

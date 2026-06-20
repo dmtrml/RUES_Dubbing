@@ -31,6 +31,85 @@ export type Job = {
   created_at: string;
 };
 
+export type MediaBlock = {
+  id: string;
+  project_id: string;
+  index: number;
+  start_ms: number;
+  end_ms: number;
+  mode: string;
+  detected_language: string;
+  confidence: number | null;
+  manually_locked: boolean;
+  review_required: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Speaker = {
+  id: string;
+  project_id: string;
+  label: string;
+  display_name: string;
+  sort_order: number;
+};
+
+export type SegmentWord = {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  speaker_label: string | null;
+  probability: number | null;
+};
+
+export type Segment = {
+  id: string;
+  project_id: string;
+  block_id: string | null;
+  index: number;
+  start_ms: number;
+  end_ms: number;
+  speaker_id: string | null;
+  speaker_confidence: number | null;
+  detected_language: string;
+  source_text: string;
+  translated_text: string | null;
+  skip_tts: boolean;
+  approved: boolean;
+  voice_profile_id: string | null;
+  active_tts_asset_id: string | null;
+  overlap_type: string;
+  overlap_group_id: string | null;
+  audio_action: string;
+  review_required: boolean;
+  words: SegmentWord[] | null;
+};
+
+
+export type MediaBlockWrite = {
+  id?: string | null;
+  index: number;
+  start_ms: number;
+  end_ms: number;
+  mode: string;
+  detected_language: string;
+  confidence: number | null;
+  manually_locked: boolean;
+  review_required: boolean;
+};
+
+export type BlockValidationMessage = {
+  code: string;
+  message: string;
+  index: number | null;
+};
+
+export type BlockValidationResult = {
+  ok: boolean;
+  errors: BlockValidationMessage[];
+  warnings: BlockValidationMessage[];
+};
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1";
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -112,8 +191,46 @@ export async function uploadProjectSource(
   });
 }
 
+export async function analyzeProject(projectId: string): Promise<Job> {
+  return requestJson<Job>(`/projects/${projectId}/analyze`, { method: "POST" });
+}
+
 export async function listProjectJobs(projectId: string): Promise<Job[]> {
   return requestJson<Job[]>(`/projects/${projectId}/jobs`);
+}
+
+export async function listProjectBlocks(projectId: string): Promise<MediaBlock[]> {
+  const response = await requestJson<{ blocks: MediaBlock[] }>(`/projects/${projectId}/blocks`);
+  return response.blocks;
+}
+
+export async function suggestProjectBlocks(projectId: string): Promise<MediaBlock[]> {
+  const response = await requestJson<{ blocks: MediaBlock[] }>(
+    `/projects/${projectId}/blocks/suggest`,
+    { method: "POST" },
+  );
+  return response.blocks;
+}
+
+export async function saveProjectBlocks(
+  projectId: string,
+  blocks: MediaBlockWrite[],
+): Promise<MediaBlock[]> {
+  const response = await requestJson<{ blocks: MediaBlock[] }>(`/projects/${projectId}/blocks`, {
+    method: "PUT",
+    body: JSON.stringify({ blocks }),
+  });
+  return response.blocks;
+}
+
+export async function validateProjectBlocks(
+  projectId: string,
+  blocks: MediaBlockWrite[],
+): Promise<BlockValidationResult> {
+  return requestJson<BlockValidationResult>(`/projects/${projectId}/blocks/validate`, {
+    method: "POST",
+    body: JSON.stringify({ blocks }),
+  });
 }
 
 export async function retryJob(jobId: string): Promise<Job> {
@@ -122,4 +239,36 @@ export async function retryJob(jobId: string): Promise<Job> {
 
 export async function cancelJob(jobId: string): Promise<Job> {
   return requestJson<Job>(`/jobs/${jobId}/cancel`, { method: "POST" });
+}
+
+export async function diarizeProject(projectId: string): Promise<Job> {
+  return requestJson<Job>(`/projects/${projectId}/diarize`, { method: "POST" });
+}
+
+export async function listProjectSpeakers(projectId: string): Promise<Speaker[]> {
+  return requestJson<Speaker[]>(`/projects/${projectId}/speakers`);
+}
+
+export async function saveProjectSpeakers(
+  projectId: string,
+  speakers: { id: string; display_name: string }[],
+): Promise<Speaker[]> {
+  return requestJson<Speaker[]>(`/projects/${projectId}/speakers`, {
+    method: "PUT",
+    body: JSON.stringify(speakers),
+  });
+}
+
+export async function listProjectSegments(projectId: string): Promise<Segment[]> {
+  return requestJson<Segment[]>(`/projects/${projectId}/segments`);
+}
+
+export async function saveProjectSegments(
+  projectId: string,
+  segments: Partial<Segment>[],
+): Promise<Segment[]> {
+  return requestJson<Segment[]>(`/projects/${projectId}/segments`, {
+    method: "PUT",
+    body: JSON.stringify(segments),
+  });
 }

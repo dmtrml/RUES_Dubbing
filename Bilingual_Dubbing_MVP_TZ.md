@@ -1,5 +1,17 @@
 # Техническое задание: Bilingual Dubbing MVP
 
+## Changelog
+
+### v2 — уточнение продуктовой цели
+- Исходные видео рассматриваются как крупные языковые блоки, а не как постоянное смешение русского и испанского внутри одного разговора.
+- `RU_ORIGINAL` блоки сохраняются в оригинале: без TTS, без ducking и без замены голоса.
+- `ES_DUB` блоки дублируются на русский по спикерам.
+- Перебивания описываются через overlap metadata и review gate.
+- Основной целевой TTS — local-first `VoxCPM2Provider`; ElevenLabs остаётся optional fallback для отдельных сегментов.
+- Phase 0, Phase 1, Phase 2, Phase 2.5 и Phase 3 уже реализованы. Phase 4 и дальше — planned.
+
+---
+
 ## 0. Назначение документа
 
 Этот документ предназначен для передачи coding-агенту. Агент должен реализовывать продукт поэтапно, не расширяя объём самостоятельно.
@@ -1068,13 +1080,13 @@ create → upload → analyze with mocks → review → generate with mocks → 
 - GPU/CPU detection;
 - raw words и segments.
 
-## Phase 3. Diarization и редактор
+## Phase 3. Diarization и редактор (Реализовано)
 
-- pyannote adapter;
-- HF preflight;
-- speaker merge;
-- segment builder;
-- базовый UI редактора.
+- pyannote adapter (поддержка CUDA, ленивый импорт, плавный fallback при отсутствии HF_TOKEN);
+- MockDiarizationProvider для тестов и локального запуска без тяжелых моделей;
+- speaker assignment (пословное сопоставление спикеров из диаризации с транскрипцией);
+- classification перекрытий (NONE, SHORT_BACKCHANNEL, CONTENT_OVERLAP) и выставление флага review_required для сложных наложений;
+- базовый UI редактора спикеров и реплик (переименование, смена спикера, редактирование текста, сохранение в БД).
 
 ## Phase 4. Язык и перевод
 

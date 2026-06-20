@@ -2,9 +2,22 @@
 
 Локальное веб-приложение MVP для русско-испанского дубляжа интервью. Оно разработано для автоматизации рутинной обработки, сохраняя сомнительные сегменты видимыми для проверки человеком.
 
-## Текущая фаза
+## Текущее состояние
 
-Текущая работа — Фаза 0: скелет проекта. Реальные ASR (распознавание речи), диаризация (разделение спикеров), перевод, ElevenLabs TTS (синтез речи), загрузка, рендеринг и обработка медиафайлов еще не реализованы.
+Implemented:
+- **Phase 0** — скелет приложения (Next.js frontend, FastAPI backend, SQLite/Alembic, worker skeleton, mock providers).
+- **Phase 1** — проекты, upload, ffprobe metadata, SQLite jobs, worker loop для `PROBE`, polling UI.
+- **Phase 2** — FFmpeg audio extraction, `TRANSCRIBE` job, mock/faster-whisper ASR providers, raw words/segments, ASR/GPU preflight diagnostics.
+- **Phase 2.5** — MediaBlock persistence, block suggestion/validation API, minimal block editor.
+- **Phase 3** — Spanish diarization, speaker assignment, overlap metadata and classification, review flags, and speakers/segments panel in UI.
+
+Planned:
+- **Phase 4** — Spanish-only translation.
+- **Phase 5** — Provider-neutral voices and TTS.
+- **Phase 6** — Timing fit.
+- **Phase 6A** — Selective audio routing.
+- **Phase 7** — Outputs.
+- **Phase 8** — Reliability and packaging.
 
 ## Требования
 
@@ -106,16 +119,26 @@ cd apps/web
 npm run test:e2e
 ```
 
-## Известные примечания к Фазе 0
+## Известные примечания к фазам
 
+### Фаза 0
 - Команда `npm audit --omit=dev` сообщает о 2 умеренных уязвимостях через встроенный в Next.js PostCSS в `next@16.2.9`. В настоящее время npm предлагает путь даунгрейда, ломающий обратную совместимость, поэтому это документировано, а не применяется автоматически.
 - Playwright может предупреждать о медленном доступе к файловой системе в каталоге `.next/dev`; это не приводит к сбою дымового теста.
 
-## Известные примечания к Фазе 1
-
+### Фаза 1
 - Upload принимает `multipart/form-data` с полем `file`, сохраняет файл в `data/projects/{project_id}/source/original.*` и создает `PROBE` job.
 - `PROBE` job выполняется воркером через `ffprobe`; без запущенного воркера задача останется в статусе `QUEUED`.
 - Из-за недоступности установки `python-multipart` в текущей среде multipart parsing реализован локально для одного поля `file`. Перед реальной загрузкой файлов до 2 ГБ parser нужно заменить на потоковый вариант или подключить `python-multipart`.
+
+### Фаза 2 и 2.5
+- Извлечение аудио сохраняет `working/asr.wav` (16kHz mono PCM) и `working/original_audio.wav` (48kHz stereo PCM).
+- Suggest/validate API для разметки языковых блоков использует эвристику группировки raw-сегментов по языку с сохранением `manually_locked` блоков на повторных запусках.
+
+### Фаза 3
+- Диаризация запускается асинхронным SQLite job-ом `DIARIZE` только для испанских (`ES_DUB`) блоков.
+- Результаты диаризации сохраняются в БД (`speakers`, `segments`) и в рабочие файлы (`working/diarization.json` и `working/segments.json`).
+- Перебивания и наложения классифицируются как `NONE`, `SHORT_BACKCHANNEL` или `CONTENT_OVERLAP` (наложение речи, требующее ручной проверки, помечается флагом `review_required`).
+- pyannote-адаптер является опциональным и загружается лениво. По умолчанию используется Mock-провайдер диаризации.
 
 ## Локальные URL-адреса
 

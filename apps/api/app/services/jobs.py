@@ -12,7 +12,8 @@ from app.models.job import Job, JobStatus, JobType
 from app.models.project import Project, ProjectStatus
 from app.services.errors import AppError
 from app.services.media import ProbeResult, probe_video
-from app.services.project_files import ensure_inside_data_dir
+from app.services.project_files import ensure_inside_data_dir, project_root
+from app.services.transcription import transcribe_project_audio
 
 
 def create_job(
@@ -53,6 +54,10 @@ def run_job(db: Session, settings: Settings, job: Job) -> None:
     try:
         if job.type == JobType.PROBE.value:
             _run_probe_job(db, settings, job)
+        elif job.type == JobType.TRANSCRIBE.value:
+            _run_transcribe_job(db, settings, job)
+        elif job.type == JobType.DIARIZE.value:
+            _run_diarize_job(db, settings, job)
         else:
             raise AppError("JOB_NOT_IMPLEMENTED", f"Тип задачи {job.type} пока не реализован.")
     except AppError as exc:
@@ -103,8 +108,67 @@ def _run_probe_job(db: Session, settings: Settings, job: Job) -> None:
     db.commit()
 
 
+def _run_transcribe_job(db: Session, settings: Settings, job: Job) -> None:
+    project = db.get(Project, job.project_id)
+    if project is None or project.source_path is None:
+        raise AppError("PROJECT_SOURCE_MISSING", "Исходный файл проекта не найден.")
+
+    project.status = ProjectStatus.ANALYZING.value
+    job.stage_message = "Извлечение аудио через ffmpeg."
+    job.progress = 20
+    job.heartbeat_at = datetime.now(UTC)
+    db.commit()
+
+    source_path = ensure_inside_data_dir(settings, Path(project.source_path))
+    working_dir = ensure_inside_data_dir(settings, project_root(settings, project.id) / "working")
+    result = transcribe_project_audio(source_path, working_dir, settings)
+
+    job.status = JobStatus.SUCCEEDED.value
+    job.progress = 100
+    job.stage_message = "Транскрипция готова."
+    job.result_json = json.dumps(
+        {
+            "provider": result.provider,
+            "model": result.model,
+            "language": result.language,
+            "duration_ms": result.duration_ms,
+            "words_count": len(result.words),
+            "segments_count": len(result.segments),
+            "transcript_path": "working/transcript.json",
+            "words_path": "working/words.json",
+            "raw_segments_path": "working/raw_segments.json",
+            "asr_audio_path": "working/asr.wav",
+            "original_audio_path": "working/original_audio.wav",
+        },
+        ensure_ascii=False,
+    )
+    job.finished_at = datetime.now(UTC)
+    project.status = ProjectStatus.READY_FOR_REVIEW.value
+    project.last_error = None
+    db.commit()
+
+
 def _apply_probe_result(project: Project, result: ProbeResult) -> None:
     project.duration_ms = result.duration_ms
     project.file_size_bytes = result.size_bytes
 
 
+def _run_diarize_job(db: Session, settings: Settings, job: Job) -> None:
+    project = db.get(Project, job.project_id)
+    if project is None:
+        raise AppError("PROJECT_NOT_FOUND", "Проект не найден.")
+
+    project.status = ProjectStatus.ANALYZING.value
+    job.stage_message = "Подготовка к diarization."
+    job.progress = 10
+    db.commit()
+
+    from app.services.diarization import diarize_project
+
+    diarize_project(db, settings, project, job)
+
+    job.status = JobStatus.SUCCEEDED.value
+    job.progress = 100
+    job.stage_message = "Разделение по спикерам завершено."
+    job.finished_at = datetime.now(UTC)
+    db.commit()

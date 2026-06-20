@@ -2,109 +2,230 @@
 
 ## Цель
 
-Этот MVP — локальный однопользовательский веб-инструмент для русско-испанского дубляжа интервью. Он должен создавать полезный черновик для редактирования, а не скрывать неоднозначные результаты обработки.
+MVP — локальный однопользовательский инструмент для русско-испанского дубляжа интервью.
 
-## Компоненты
+Новая v2-цель: маршрутизировать обработку через крупные языковые блоки:
+
+- `RU_ORIGINAL` — сохранить оригинальный русский звук;
+- `ES_DUB` — транскрибировать, разделить спикеров, перевести и озвучить;
+- `REVIEW` — отправить человеку на решение.
+
+## Текущая реализация
+
+Implemented:
+
+- Next.js frontend shell;
+- FastAPI backend;
+- SQLite/Alembic;
+- project CRUD;
+- upload;
+- project filesystem;
+- `PROBE` jobs;
+- worker loop;
+- `ffprobe` metadata;
+- `TRANSCRIBE` jobs;
+- FFmpeg audio extraction;
+- `working/asr.wav`;
+- `working/original_audio.wav`;
+- provider-neutral transcription contract;
+- `MockTranscriptionProvider`;
+- optional `FasterWhisperTranscriptionProvider`;
+- raw `words.json`, `raw_segments.json`, `transcript.json`;
+- ASR/GPU preflight diagnostics;
+- `MediaBlock` persistence;
+- block suggestion/validation API;
+- minimal block editor;
+- frontend polling jobs and `Расшифровать` action;
+- `DIARIZE` jobs in worker;
+- provider-neutral diarization contract (`DiarizationProvider`);
+- `MockDiarizationProvider` and optional `PyannoteDiarizationProvider`;
+- DB models for `Speaker` and `Segment` (including migration);
+- diarization API routes for speakers and segments;
+- frontend panel for speakers and segments, and "Разделить по спикерам" action.
+
+Not implemented yet:
+
+- translation (Phase 4);
+- VoxCPM2 / ElevenLabs TTS (Phase 5);
+- timing fit (Phase 6);
+- selective audio routing (Phase 6A);
+- outputs (Phase 7).
+
+## Целевая схема
 
 ```text
-Браузер
+Browser
   |
-  v
-Next.js фронтенд
+Next.js
   |
-  v
-FastAPI REST API --------> SQLite
+FastAPI + SQLite
   |
-  +----------------------> файловая система проекта
-                               |
-                               v
-                         Python воркер (Worker)
-                         |   |   |   |
-                         |   |   |   +--> Провайдер TTS: mock / ElevenLabs / локальная модель
-                         |   |   +------> Провайдер перевода
-                         |   +----------> Провайдер диаризации
-                         +--------------> Провайдеры транскрипции/медиа
+Worker
+  ├── FFmpeg
+  ├── faster-whisper
+  ├── Block suggestion/classification
+  ├── pyannote diarization
+  ├── TranslationProvider
+  ├── TTSProvider
+  │     ├── VoxCPM2Provider
+  │     ├── ElevenLabsProvider
+  │     └── MockTTSProvider
+  ├── TimingFitService
+  └── SelectiveAudioRouter
 ```
 
-## Границы Фазы 0
+Тяжёлые задачи выполняются worker-ом через SQLite jobs. HTTP endpoints создают jobs и возвращают статус.
 
-Фаза 0 создает только скелет приложения:
+Пользователь сам запускает frontend, backend и worker. Агенты не должны автоматически запускать долгоживущие процессы.
 
-- Оболочка фронтенда на Next.js App Router;
-- Бэкенд на FastAPI с эндпоинтами проверки работоспособности (health) и предварительной проверки (preflight);
-- Настройка SQLite/Alembic;
-- Точка входа в процесс воркера (worker);
-- Протоколы провайдеров и их mock-реализации;
-- Настройка линтинга, типизации и тестов.
-
-Она не реализует загрузку файлов, ASR (распознавание), диаризацию, перевод, TTS (озвучивание), рендеринг или реальные вызовы внешних API.
-
-## Владение данными
+## Data ownership
 
 - SQLite хранит состояние приложения.
-- Каталог `data/projects/{project_id}` хранит файлы проектов.
-- Фронтенд никогда не отправляет произвольные пути файловой системы.
+- `data/projects/{project_id}` хранит project files.
+- Frontend никогда не отправляет произвольные filesystem paths.
 - API предоставляет доступ к файлам только по ID ресурсов.
 
-## Задачи (Jobs)
+## Files
 
-Длительные задачи должны быть представлены в виде записей jobs в SQLite и обрабатываться воркером. HTTP-эндпоинты создают задачи и возвращают их статус. Выполнение тяжелых задач машинного обучения (ML) или обработки медиафайлов внутри обработчиков HTTP-запросов запрещено.
+Implemented Phase 2 artifacts:
 
-В Фазе 1 upload создает `PROBE` job. Воркер выбирает старейшую `QUEUED` задачу, переводит ее в `RUNNING`, выполняет `ffprobe`, обновляет metadata проекта и завершает job в `SUCCEEDED` или `FAILED`.
+```text
+data/projects/{project_id}/working/
+├── asr.wav
+├── original_audio.wav
+├── words.json
+├── raw_segments.json
+└── transcript.json
+```
 
-Frontend опрашивает jobs выбранного проекта каждые 2 секунды. Пользователь сам запускает backend, frontend и worker; агент не должен запускать долгоживущие процессы автоматически.
+`asr.wav` предназначен для ASR: mono, 16 kHz, PCM 16-bit.
 
-## Следующая архитектурная граница: Фаза 2
+`original_audio.wav` предназначен для будущего selective routing: stereo, 48 kHz, PCM 16-bit.
 
-Фаза 2 должна добавить только аудио и транскрипцию:
+## Jobs
 
-- FFmpeg extraction:
-  - `working/asr.wav`: mono, 16 kHz, PCM 16-bit;
-  - `working/original_audio.wav`: stereo при наличии stereo, 48 kHz или исходная частота.
-- `TranscriptionProvider`:
-  - mock implementation для тестов;
-  - real adapter для faster-whisper, но без привязки pipeline к конкретной библиотеке.
-- Worker jobs:
-  - тяжелая обработка только в worker;
-  - endpoint может только создать job и вернуть статус.
+Implemented:
 
-Фаза 2 не должна добавлять diarization, перевод, TTS, редактор реплик или сборку итоговых файлов.
+- `PROBE`
+- `TRANSCRIBE`
+- `DIARIZE`
 
-## Провайдеры (Providers)
+Present in code as placeholders / planned:
 
-Внешние или ресурсоемкие интеграции скрыты за интерфейсами провайдеров:
+- `TRANSLATE`
+- `GENERATE_TTS`
+- `REGENERATE_SEGMENT`
+- `RENDER_OUTPUTS`
 
-- `TranscriptionProvider` (распознавание речи)
-- `DiarizationProvider` (разделение спикеров)
-- `TranslationProvider` (перевод)
-- `TTSProvider` (синтез речи)
+Planned target:
 
-Каждый провайдер должен иметь mock-реализацию до добавления реальной реализации.
+- `TRANSLATE_ES_SEGMENTS`
+- `FIT_TIMING`
+- `RENDER_DUB_TRACK`
+- `RENDER_MIX`
 
-## Провайдеры TTS
+## Providers
 
-TTS не должен быть жестко привязан к ElevenLabs. Pipeline работает с общим `TTSProvider`, а конкретная реализация выбирается настройкой `TTS_PROVIDER`.
+External/heavy integrations закрываются adapter-ами:
 
-Минимальный набор вариантов:
+- `TranscriptionProvider`
+- `AlignmentProvider`
+- `BlockSuggestionProvider`
+- `DiarizationProvider`
+- `TranslationProvider`
+- `TTSProvider`
+- `AudioRouter`
 
-- `mock` — тестовый провайдер без внешних вызовов;
-- `elevenlabs` — облачный провайдер с оплатой за генерацию;
-- `voxcpm2` — локальный провайдер-кандидат для запуска через отдельный adapter.
+Implemented transcription providers:
 
-Правила для TTS adapter:
+- `MockTranscriptionProvider`;
+- `FasterWhisperTranscriptionProvider` as optional adapter.
 
-- На вход получает нормализованный текст, speaker/voice mapping, контекст предыдущей и следующей реплики и целевой тайминг.
-- На выход возвращает путь к аудиофайлу, длительность, provider metadata, cache key и статус.
-- Pipeline не знает о конкретной библиотеке модели, CUDA-настройках или формате prompt-а.
-- Для локальных моделей reference audio хранится в `data/voices` или внутри проекта и передается adapter-у по ID, а не произвольным путем с фронтенда.
-- Кэш TTS должен включать provider, model id, voice/reference id, нормализованный текст и настройки генерации.
-- Если локальная модель не помещается в VRAM или падает, job получает понятную ошибку и не ломает уже готовые сегменты.
+`faster-whisper` импортируется лениво. Если зависимость не установлена, provider возвращает понятную ошибку. Mock остаётся дефолтом для локальной разработки и тестов.
 
-VoxCPM2 выбран как первый локальный кандидат, потому что публичный технический отчет описывает его как открытый multilingual speech generation model с 30 языками, voice design / cloning режимами и публичными весами. Реальную интеграцию добавлять не раньше фазы TTS; до этого достаточно сохранить provider-neutral контракт.
+WhisperX не должен автоматически заменять faster-whisper; позднее он может быть отдельным `AlignmentProvider`.
 
-## Безопасность
+Implemented diarization providers:
 
-- По умолчанию приложение привязывается к `127.0.0.1`.
-- Секреты (ключи) хранятся исключительно в файле `.env` бэкенда.
-- Секреты никогда не возвращаются на фронтенд и не записываются в логи.
-- Каталог `data/` и файл `.env` не коммитятся в репозиторий.
+- `MockDiarizationProvider`;
+- `PyannoteDiarizationProvider` as optional adapter.
+
+`pyannote.audio` импортируется лениво. Если библиотека не установлена или отсутствует `HF_TOKEN`, адаптер возвращает понятную ошибку, позволяя запускать тесты и Mock-провайдер без установки тяжелых ML зависимостей.
+
+## Language blocks
+
+`MediaBlock` — implemented основная единица маршрутизации.
+
+Implemented Phase 2.5:
+
+- SQLAlchemy model `MediaBlock`;
+- Alembic migration `0003_phase25`;
+- endpoints for list/suggest/save/validate;
+- heuristic suggestion from `working/raw_segments.json`;
+- validation for intervals, overlaps, gaps and duration bounds;
+- preservation of `manually_locked` blocks on rerun suggestion;
+- minimal frontend table editor.
+
+Инварианты:
+
+- блоки не перекрываются;
+- `RU_ORIGINAL` не получает TTS, ducking или замену голоса;
+- `ES_DUB` может получать diarization, translation и TTS;
+- ручной `manually_locked` блок не перезаписывается без подтверждения.
+
+## Diarization & Overlaps (Phase 3)
+
+Диаризация запускается только для блоков, подтвержденных как `ES_DUB`. Блоки `RU_ORIGINAL` полностью защищены от конвейера диаризации.
+
+Основные сущности в БД:
+- `Speaker` (спикеры проекта с уникальным идентификатором `speaker_id` вида `SPEAKER_01` и пользовательским именем `name`).
+- `Segment` (реплики спикеров со временем начала/окончания, ссылкой на спикера, оригинальным текстом, пословным списком `words`, а также флагами `skip_tts` и `review_required`).
+
+Классификация перекрытий (Overlap classification):
+- `NONE` — нет перекрытия;
+- `SHORT_BACKCHANNEL` — короткое (до 1.5 сек) перебивание/поддакивание. Не помечается флагом `review_required` по умолчанию;
+- `CONTENT_OVERLAP` — длительное перекрытие речей спикеров. Требует ручного внимания, помечается флагом `review_required`.
+
+Все сомнительные или накладывающиеся сегменты помечаются флагом `review_required` и отображаются в UI для обязательного ручного разбора, сохраняя uncertainty видимой для пользователя.
+
+Результаты диаризации дублируются в JSON-файлы:
+- `data/projects/{project_id}/working/diarization.json` (сырые данные провайдера);
+- `data/projects/{project_id}/working/segments.json` (список сегментов/реплик).
+
+## TTS
+
+TTS provider-neutral:
+
+- `MockTTSProvider` — тесты;
+- `VoxCPM2Provider` — planned local-first provider;
+- `ElevenLabsProvider` — optional fallback.
+
+Pipeline не должен быть привязан к ElevenLabs.
+
+## Selective audio routing
+
+Planned Phase 6A.
+
+Базовое правило:
+
+```text
+RU_ORIGINAL:
+    original gain = 1.0
+    TTS gain = 0
+
+ES_DUB silence/non-speech:
+    original gain = 1.0
+
+ES_DUB speech with DUCK_AND_DUB:
+    duck original with fades
+    overlay active TTS clip
+```
+
+Demucs/source separation не является baseline acceptance criterion.
+
+## Security
+
+- Bind по умолчанию `127.0.0.1`.
+- Secrets только в backend `.env`.
+- Secrets не возвращаются frontend и не пишутся в logs.
+- `data/` и `.env` не коммитятся.

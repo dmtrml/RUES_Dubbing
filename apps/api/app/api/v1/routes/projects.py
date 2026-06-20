@@ -10,6 +10,7 @@ from app.db.session import get_db
 from app.models.job import JobType
 from app.schemas.jobs import JobRead
 from app.schemas.projects import ProjectCreate, ProjectOutputs, ProjectRead, UploadResponse
+from app.services.errors import AppError
 from app.services.jobs import create_job
 from app.services.multipart import parse_single_file_multipart
 from app.services.project_files import project_root
@@ -80,8 +81,18 @@ async def upload_project_source_endpoint(
 @router.post("/{project_id}/analyze", response_model=JobRead, status_code=status.HTTP_202_ACCEPTED)
 def analyze_project_endpoint(project_id: str, db: DbSession) -> JobRead:
     project = require_project(db, project_id)
-    job = create_job(db, project.id, JobType.PROBE, {"source_path": project.source_path})
+    if project.source_path is None:
+        raise AppError("PROJECT_SOURCE_MISSING", "Сначала загрузите видео.")
+    job = create_job(db, project.id, JobType.TRANSCRIBE, {"source_path": project.source_path})
     return JobRead.model_validate(job)
+
+
+@router.post("/{project_id}/diarize", response_model=JobRead, status_code=status.HTTP_202_ACCEPTED)
+def diarize_project_endpoint(project_id: str, db: DbSession) -> JobRead:
+    project = require_project(db, project_id)
+    job = create_job(db, project.id, JobType.DIARIZE)
+    return JobRead.model_validate(job)
+
 
 
 @router.post(

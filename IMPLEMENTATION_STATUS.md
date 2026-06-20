@@ -2,97 +2,198 @@
 
 ## Текущая фаза
 
-Фаза 1: Проекты, загрузка, задачи
+Phase 3: Spanish diarization and overlap metadata
 
 Статус: завершено
 
 ## Последнее обновление
 
-2026-06-19
+2026-06-20
 
-## Область применения продукта
+## Decision summary
 
-Локальное однопользовательское веб-приложение для русско-испанского дубляжа интервью. MVP автоматизирует рутинные шаги, но отправляет неоднозначные случаи распознавания речи (ASR), разделения спикеров (диаризации), перевода и синтеза речи (TTS) на проверку человеку.
+Проект использует macro language blocks:
 
-## Завершено
+- русские монологи остаются оригинальными;
+- испанские диалоги дублируются на русский по спикерам в будущих фазах;
+- неоднозначные блоки получают `REVIEW` и остаются видимыми для ручной проверки.
 
-- Прочитана спецификация продукта.
-- Выбран подход с минимальной документацией.
-- Добавлены минимальные правила агента, README и архитектурные документы.
-- Добавлен скелет монорепозитория в `apps/web` и `apps/api`.
-- Добавлены эндпоинты FastAPI для проверки работоспособности (health) и предварительной проверки (preflight).
-- Добавлена основа для SQLAlchemy/Alembic/SQLite.
-- Добавлен скелет воркера (worker).
-- Добавлены контракты провайдеров и их mock-реализации.
-- Добавлена русскоязычная оболочка интерфейса на Next.js App Router.
-- Добавлены юнит-тесты фронтенда и дымовые тесты Playwright.
-- Добавлен пользовательский запуск одной командой: `scripts/start-dev.ps1`.
-- Зафиксировано архитектурное решение: TTS остается provider-neutral; ElevenLabs является одним adapter-ом, VoxCPM2 выбран первым локальным кандидатом для будущего adapter-а.
-- Добавлен минимальный UI-шаг перед Фазой 1: app shell, светлая/тёмная тема, dashboard проектов, статусные метки и pipeline-компонент.
-- Добавлены Project CRUD endpoints.
-- Добавлен upload видео в `data/projects/{project_id}/source/original.*`.
-- Добавлена файловая структура проекта: `source`, `working`, `tts`, `output`, `logs`.
-- Добавлена очередь jobs в SQLite для `PROBE`.
-- Добавлен worker loop, который обрабатывает queued `PROBE` jobs через `ffprobe`.
-- Добавлены endpoints jobs: список, чтение, cancel, retry.
-- Frontend подключен к реальному API: создание/удаление проекта, upload, polling jobs каждые 2 секунды.
-- Добавлены backend-тесты Фазы 1.
+Функциональность считается implemented только после кода и проверок. Planned-функциональность не считается реализованной.
 
-## В процессе
+## Implemented
 
-Нет.
+### Phase 0 — completed
+
+- Монорепозиторий `apps/web` и `apps/api`.
+- Next.js App Router frontend shell.
+- FastAPI backend.
+- SQLAlchemy/Alembic/SQLite foundation.
+- Health/preflight endpoints.
+- Worker skeleton.
+- Provider contracts и mock-реализации.
+- Русскоязычная UI оболочка, светлая/тёмная тема.
+- Базовые frontend/backend тесты.
+- Пользовательский запуск одной командой: `scripts/start-dev.ps1`.
+
+### Phase 1 — completed
+
+- Project CRUD endpoints.
+- Upload видео в `data/projects/{project_id}/source/original.*`.
+- Файловая структура проекта: `source`, `working`, `tts`, `output`, `logs`.
+- SQLite jobs для `PROBE`.
+- Worker loop для queued `PROBE` jobs через `ffprobe`.
+- Jobs endpoints: список, чтение, cancel, retry.
+- Frontend подключен к API: создание/удаление проекта, upload, polling jobs.
+- Backend-тесты Phase 1.
+
+### Phase 2 — completed
+
+- FFmpeg audio extraction:
+  - `working/asr.wav`: PCM 16-bit, mono, 16 kHz;
+  - `working/original_audio.wav`: PCM 16-bit, stereo, 48 kHz.
+- `TRANSCRIBE` job в worker.
+- `POST /projects/{project_id}/analyze` создаёт `TRANSCRIBE`.
+- Provider-neutral `TranscriptionProvider` contract с raw words и raw segments.
+- `MockTranscriptionProvider`.
+- Optional `FasterWhisperTranscriptionProvider` с ленивым импортом.
+- ASR provider factory.
+- Сохранение:
+  - `working/words.json`;
+  - `working/raw_segments.json`;
+  - `working/transcript.json`.
+- Preflight-диагностика `asr_provider` и `gpu`.
+- Frontend кнопка `Расшифровать`.
+- Backend-тесты Phase 2.
+
+### Phase 2.5 — completed
+
+- Добавлена таблица `media_blocks`.
+- Добавлены model/enums: `MediaBlock`, `MediaBlockMode`, `DetectedLanguage`.
+- Добавлена Alembic migration `0003_phase25`.
+- Добавлены API endpoints:
+  - `GET /projects/{project_id}/blocks`;
+  - `POST /projects/{project_id}/blocks/suggest`;
+  - `PUT /projects/{project_id}/blocks`;
+  - `POST /projects/{project_id}/blocks/validate`.
+- Добавлен heuristic block suggestion из `working/raw_segments.json`.
+- Добавлена block validation:
+  - invalid interval;
+  - invalid mode/language;
+  - out of project duration;
+  - overlaps;
+  - gap warnings.
+- Повторный suggest сохраняет `manually_locked=true` blocks.
+- API не принимает произвольные filesystem paths в block payload.
+- Frontend получил минимальный block editor:
+  - список блоков;
+  - редактирование start/end/mode;
+  - review flag;
+  - lock/unlock;
+  - suggest/validate/save.
+- Добавлены backend и frontend tests Phase 2.5.
+
+### Phase 3 — completed
+
+- Добавлены таблицы `speakers` и `segments`.
+- Реализованы модели/миграции SQLAlchemy/Alembic.
+- Добавлен `DiarizationProvider` контракт, обновлён `MockDiarizationProvider` с имитацией сегментов.
+- Добавлен `PyannoteDiarizationProvider` с ленивым импортом, поддержкой CUDA и проверкой HF_TOKEN.
+- Реализована служба `diarize_project`, которая запускает diarization только для `ES_DUB` блоков, выполняет пословное сопоставление спикеров, вычисляет коллизии и классифицирует их как `SHORT_BACKCHANNEL` или `CONTENT_OVERLAP` с флагами `review_required`.
+- Для `RU_ORIGINAL` блоков генерируются сегменты без спикеров и с `audio_action="KEEP_ORIGINAL"`, `skip_tts=true`.
+- Добавлены endpoints `POST /projects/{project_id}/diarize`, `GET/PUT /projects/{project_id}/speakers`, `GET/PUT /projects/{project_id}/segments`.
+- Написаны тесты `test_phase3_diarization.py`.
+- Добавлена кнопка "Разделить по спикерам" в блоки панели.
+- Реализована панель "Спикеры и реплики" для bulk-редактирования имен спикеров, спикеров реплик, текста, skip_tts и одобрения.
+
+## Documented target
+
+Целевая продуктовая модель v2 описана в `Bilingual_Dubbing_MVP_TZ.md`:
+
+- `MediaBlock` как основная единица маршрутизации;
+- `RU_ORIGINAL` защищён от TTS, ducking и замены голоса;
+- `ES_DUB` обрабатывается speaker-aware в будущих фазах;
+- overlap metadata implemented, strict review gate enforcement planned;
+- local-first VoxCPM2 через provider-neutral TTS planned;
+- ElevenLabs как optional fallback planned;
+- selective audio routing без обязательного Demucs/source separation planned.
+
+## Planned
+
+### Phase 4 — Spanish-only translation
+
+- перевод только ES;
+- glossary;
+- compact translation;
+- estimated fit ratio;
+- approval/review flow.
+
+### Phase 5 — Provider-neutral voices and TTS
+
+- VoiceProfile;
+- VoxCPM2Provider;
+- ElevenLabsProvider as optional fallback;
+- mocks;
+- reference candidate selection;
+- per-segment generation;
+- cache/history.
+
+### Phase 6 — Timing fit
+
+- duration measurement;
+- atempo;
+- compact retry;
+- stale generations;
+- overlap-aware tracks.
+
+### Phase 6A — Selective audio routing
+
+- protect RU audio;
+- ES-only ducking;
+- TTS overlay;
+- fades;
+- multi-track overlap mix;
+- dub-only and mixed WAV.
+
+### Phase 7 — Outputs
+
+- SRT;
+- JSON/CSV;
+- preview MP4;
+- reports;
+- results screen.
+
+### Phase 8 — Reliability and packaging
+
+- recovery;
+- diagnostics;
+- model lifecycle/VRAM cleanup;
+- Windows setup;
+- regression fixture;
+- smoke tests.
+
+## Not started
+
+- Translation (Phase 4).
+- Voice profiles and TTS (Phase 5).
+- Timing fit (Phase 6).
+- Selective audio routing (Phase 6A).
+- Final outputs (Phase 7).
+
+## Deferred
+
+- Auth/multi-user mode.
+- SaaS/cloud deployment.
+- Redis/Celery/n8n.
+- Google Drive/Telegram/YouTube publishing.
+- Lip-sync.
+- Demucs/source separation as baseline requirement.
+- Universal multilingual dubbing beyond ru/es.
 
 ## Следующий шаг
 
-Ожидать явных инструкций пользователя перед началом Фазы 2: Аудио и транскрипция.
-Пользователь запустит процессы фронтенда/бэкенда/воркера вручную; агенты не должны автоматически запускать серверы.
+Ожидать явной инструкции пользователя перед началом Phase 4: Spanish-only translation.
 
-## Handoff для следующего агента: Фаза 2
-
-Новый агент должен сначала прочитать:
-
-1. `AGENTS.md`
-2. `IMPLEMENTATION_STATUS.md`
-3. `Bilingual_Dubbing_MVP_TZ.md`, особенно разделы 17.1-17.3, 28, 29 и 33
-4. `docs/ARCHITECTURE.md`
-
-Цель Фазы 2:
-
-- добавить извлечение аудио через FFmpeg;
-- добавить adapter для faster-whisper и mock-реализацию;
-- сохранить `working/asr.wav`, `working/original_audio.wav`, raw words/segments metadata;
-- добавить preflight CUDA/CPU fallback на уровне диагностики;
-- не начинать diarization, перевод, TTS, редактор сегментов или render outputs.
-
-Границы Фазы 2:
-
-- HTTP endpoints не должны выполнять тяжелую обработку напрямую;
-- обработка идет через jobs и worker;
-- реальные ML/API зависимости должны быть закрыты provider adapter-ом;
-- mock provider должен позволять тестировать pipeline без модели;
-- UI можно расширять только для отображения статуса аудио/транскрипции, без полноценного редактора.
-
-Ожидаемые области изменений:
-
-- `apps/api/app/providers/`
-- `apps/api/app/processing/` или `apps/api/app/services/`
-- `apps/api/app/worker/`
-- `apps/api/app/api/v1/routes/`
-- `apps/api/tests/`
-- при необходимости `apps/web/components/project-dashboard.tsx` и `apps/web/lib/api.ts`
-- README/status/docs при изменении запуска или поведения
-
-Обязательная проверка после Фазы 2:
-
-- `python -m ruff check .`
-- `python -m mypy app tests`
-- `python -m pytest`
-- `npm run lint`
-- `npm run typecheck`
-- `npm run test`
-- `npm run build`
-
-Не запускать dev-серверы автоматически. Команды запуска только документировать для пользователя.
+Пользователь запускает frontend/backend/worker вручную; агенты не должны автоматически запускать серверы или долгоживущие процессы.
 
 ## Блокеры
 
@@ -100,41 +201,38 @@
 
 ## Верификация
 
+Проверка после Phase 3:
+
 Бэкенд:
 
-- Проверка `python -m ruff check .` пройдена.
-- Проверка `python -m mypy app tests` пройдена.
-- Тесты `python -m pytest` пройдены: 9 успешно, 2 предупреждения.
-- Миграция `python -m alembic upgrade head` пройдена.
-- Запуск `python -m app.worker.main` после Фазы 1 не выполнялся, потому что worker теперь долгоживущий процесс, а серверы/процессы запускает пользователь.
+- `.\.venv\Scripts\python.exe -m ruff check .` пройден.
+- `.\.venv\Scripts\python.exe -m mypy app tests` пройден: 57 source files.
+- `.\.venv\Scripts\python.exe -m pytest --basetemp=.pytest_temp_review` пройден: 24 passed, 1 warning.
+- `.\.venv\Scripts\python.exe -m alembic upgrade head` пройден, применены миграции до `6dbc89117736_phase3_speakers_segments`.
+- `python -m app.worker.main` не запускался: worker является долгоживущим процессом.
 
 Фронтенд:
 
-- Линтинг `npm run lint` пройден.
-- Проверка типов `npm run typecheck` пройдена.
-- Тесты `npm run test` пройдены: 1 успешно.
-- Сборка `npm run build` пройдена.
-- Дымовой тест `npm run test:e2e` пройден: 1 успешно.
-- Верификация во встроенном браузере пройдена на `http://127.0.0.1:3000`; интерфейс показывает бэкенд как доступный.
-- После UI-шага повторно пройдены `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`.
-- `npm run test:e2e` после UI-шага не запускался, потому что Playwright автоматически стартует dev-server, а процессы запускает пользователь.
-- После Фазы 1 повторно пройдены `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`.
-- `npm run test:e2e` после Фазы 1 не запускался, потому что Playwright автоматически стартует dev-server.
+- `npm run lint` пройден.
+- `npm run typecheck` пройден.
+- `npm run test` пройден: 2 test files, 4 passed.
+- `npm run build` пройден.
+- `npm run test:e2e` не запускался, потому что Playwright автоматически стартует dev-server.
 
-Ограничения Фазы 1:
+## Known limitations
 
-- Multipart upload сейчас реализован локальным parser-ом для одного поля `file`, потому что `python-multipart` нельзя было установить в текущей среде. Перед реальными файлами до 2 ГБ нужно заменить parser на потоковый вариант или подключить `python-multipart`.
-
-Аудит:
-
-- Команда `npm audit --omit=dev` сообщает о 2 умеренных уязвимостях через встроенный в Next.js PostCSS в `next@16.2.9`; npm предлагает путь даунгрейда, ломающий обратную совместимость, поэтому автоматическое исправление не применялось.
+- Block suggestion heuristic минимальный: он группирует raw segments по языку, сглаживает короткие выбросы и покрывает timeline `REVIEW` gap-ами. LLM/classifier provider не добавлялся.
+- Нет waveform/video timeline; frontend editor пока табличный.
+- `faster-whisper` adapter добавлен как optional provider, но зависимость не добавлена в `requirements.txt`; mock остаётся дефолтом.
+- Multipart upload сейчас реализован локальным parser-ом для одного поля `file`. Перед реальными файлами до 2 ГБ нужно заменить parser на потоковый вариант или подключить `python-multipart`.
+- `npm audit --omit=dev` ранее сообщал о 2 moderate vulnerabilities через встроенный в Next.js PostCSS в `next@16.2.9`; npm предлагал ломающий downgrade path, поэтому автоматическое исправление не применялось.
 
 ## Базовые зависимости
 
 Фронтенд:
 
-- Локальная среда выполнения Node 22.22.0
-- Локальная среда выполнения npm 10.9.4
+- Node 22.22.0
+- npm 10.9.4
 - Next.js 16.2.9
 - React 19.2.7
 - TypeScript 6.0.3
@@ -142,7 +240,7 @@
 
 Бэкенд:
 
-- Локальная среда выполнения Python 3.13.7
+- Python 3.13.7
 - FastAPI 0.137.2
 - SQLAlchemy 2.0.51
 - Alembic 1.18.4

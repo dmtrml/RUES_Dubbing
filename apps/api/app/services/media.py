@@ -20,6 +20,12 @@ class ProbeResult:
     video_streams: int
 
 
+@dataclass(frozen=True)
+class AudioExtractionResult:
+    asr_audio_path: Path
+    original_audio_path: Path
+
+
 def probe_video(path: Path, settings: Settings) -> ProbeResult:
     command = [
         settings.ffprobe_path,
@@ -70,3 +76,77 @@ def probe_video(path: Path, settings: Settings) -> ProbeResult:
         video_streams=len(video_streams),
     )
 
+
+def extract_audio_files(
+    source_path: Path,
+    working_dir: Path,
+    settings: Settings,
+) -> AudioExtractionResult:
+    working_dir.mkdir(parents=True, exist_ok=True)
+    asr_audio_path = working_dir / "asr.wav"
+    original_audio_path = working_dir / "original_audio.wav"
+
+    _run_ffmpeg(
+        [
+            settings.ffmpeg_path,
+            "-y",
+            "-i",
+            str(source_path),
+            "-map",
+            "0:a:0",
+            "-vn",
+            "-acodec",
+            "pcm_s16le",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            str(asr_audio_path),
+        ],
+        timeout_seconds=settings.max_video_duration_seconds + 300,
+    )
+    _run_ffmpeg(
+        [
+            settings.ffmpeg_path,
+            "-y",
+            "-i",
+            str(source_path),
+            "-map",
+            "0:a:0",
+            "-vn",
+            "-acodec",
+            "pcm_s16le",
+            "-ac",
+            "2",
+            "-ar",
+            "48000",
+            str(original_audio_path),
+        ],
+        timeout_seconds=settings.max_video_duration_seconds + 300,
+    )
+
+    return AudioExtractionResult(
+        asr_audio_path=asr_audio_path,
+        original_audio_path=original_audio_path,
+    )
+
+
+def _run_ffmpeg(command: list[str], timeout_seconds: int) -> None:
+    try:
+        completed = subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+        )
+    except FileNotFoundError as exc:
+        raise AppError("FFMPEG_NOT_FOUND", "ffmpeg не найден в PATH.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise AppError("FFMPEG_TIMEOUT", "ffmpeg не ответил за отведённое время.") from exc
+
+    if completed.returncode != 0:
+        raise AppError(
+            "AUDIO_EXTRACTION_FAILED",
+            "Не удалось извлечь аудио через ffmpeg.",
+        )

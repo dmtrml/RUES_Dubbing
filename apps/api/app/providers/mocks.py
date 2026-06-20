@@ -4,7 +4,10 @@ from pathlib import Path
 
 from app.providers.contracts import (
     DiarizationResult,
+    DiarizationSegment,
     TranscriptResult,
+    TranscriptSegment,
+    TranscriptWord,
     TranslationInput,
     TranslationOutput,
     TTSRequest,
@@ -13,13 +16,58 @@ from app.providers.contracts import (
 
 
 class MockTranscriptionProvider:
+    def __init__(self, model: str = "mock-transcription") -> None:
+        self._model = model
+
     def transcribe(self, audio_path: Path) -> TranscriptResult:
-        return TranscriptResult(text=f"Mock transcript for {audio_path.name}", language="unknown")
+        words = [
+            TranscriptWord(start_ms=0, end_ms=450, text="Mock", probability=1.0),
+            TranscriptWord(start_ms=450, end_ms=950, text="transcript", probability=1.0),
+            TranscriptWord(start_ms=950, end_ms=1250, text=audio_path.name, probability=1.0),
+        ]
+        text = f"Mock transcript for {audio_path.name}"
+        return TranscriptResult(
+            text=text,
+            language="unknown",
+            provider="mock",
+            model=self._model,
+            duration_ms=1250,
+            words=words,
+            segments=[
+                TranscriptSegment(
+                    index=0,
+                    start_ms=0,
+                    end_ms=1250,
+                    text=text,
+                    language="unknown",
+                    words=words,
+                )
+            ],
+        )
 
 
 class MockDiarizationProvider:
-    def diarize(self, audio_path: Path) -> DiarizationResult:
-        return DiarizationResult(speakers=["SPEAKER_00"])
+    def diarize(
+        self,
+        audio_path: Path,
+        num_speakers: int | None = None,
+        min_speakers: int | None = None,
+        max_speakers: int | None = None,
+    ) -> DiarizationResult:
+        if (num_speakers and num_speakers >= 2) or (max_speakers and max_speakers >= 2):
+            return DiarizationResult(
+                segments=[
+                    DiarizationSegment(start_ms=0, end_ms=600, speaker_label="SPEAKER_00"),
+                    DiarizationSegment(start_ms=600, end_ms=1250, speaker_label="SPEAKER_01"),
+                ],
+                speakers=["SPEAKER_00", "SPEAKER_01"],
+            )
+        return DiarizationResult(
+            segments=[
+                DiarizationSegment(start_ms=0, end_ms=1250, speaker_label="SPEAKER_00"),
+            ],
+            speakers=["SPEAKER_00"],
+        )
 
 
 class MockTranslationProvider:
