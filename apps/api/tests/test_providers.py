@@ -56,11 +56,27 @@ def test_mock_translation_provider() -> None:
     assert result[0].flags == ["SHORT_LANGUAGE_SAMPLE", "MOCK_PROVIDER"]
 
 
-def test_mock_tts_provider() -> None:
+def test_mock_tts_provider(tmp_path: Path) -> None:
     provider = MockTTSProvider()
     result = asyncio.run(
-        provider.synthesize(TTSRequest(segment_id="seg-1", text="Тест", voice_id="voice-1"))
+        provider.synthesize(
+            TTSRequest(
+                segment_id="seg-1",
+                text="Тестовая реплика",
+                language_code="ru",
+                previous_text=None,
+                next_text=None,
+                voice_profile_id="voice-1",
+                external_voice_id=None,
+                reference_audio_path=None,
+                reference_text=None,
+                model_id="mock-tts-v1",
+                settings={},
+                output_dir=tmp_path / "generation_0001",
+            )
+        )
     )
 
-    assert result.cached is True
-    assert result.duration_ms == 1000
+    assert result.provider == "mock"
+    assert result.model_id == "mock-tts-v1"
+    assert result.source_path.is_file()

@@ -4,7 +4,7 @@
 
 Phase 5: Provider-neutral voices and TTS
 
-Статус: подготовка завершена, реализация не начата
+Статус: Phase 5A завершена; Phase 5B не начата
 
 Технический план: `docs/PHASE_5_PLAN.md`.
 
@@ -123,6 +123,17 @@ Phase 5: Provider-neutral voices and TTS
 - SQLite является источником истины; `segments.json` и `translations.json` используются только как secondary snapshots.
 - Добавлены backend Phase 4 tests и frontend translation helper tests.
 
+### Phase 5A — completed
+
+- Добавлены модели `VoiceProfile` и `TTSAsset` с generation history и статусами READY/FAILED/STALE.
+- Добавлена Alembic migration `0005_phase5` с voice mapping для speakers и FK для segment voice/active asset.
+- Расширен provider-neutral `TTSRequest`/`TTSResult` contract.
+- `MockTTSProvider` создаёт настоящий deterministic PCM WAV без сети и ML-зависимостей.
+- Добавлены voice resolution, provider-specific voice validation и строгий TTS eligibility gate.
+- Добавлены стабильные text hash/cache key helpers, WAV duration measurement и raw fit ratio.
+- Добавлены backend tests Phase 5A.
+- API, worker generation, CRUD голосов и frontend Phase 5 ещё не реализованы.
+
 ## Documented target
 
 Целевая продуктовая модель v2 описана в `Bilingual_Dubbing_MVP_TZ.md`:
@@ -139,9 +150,9 @@ Phase 5: Provider-neutral voices and TTS
 
 ### Phase 5 — Provider-neutral voices and TTS
 
-Подготовка завершена; реализация не начата. Подробный порядок работ и acceptance criteria зафиксированы в `docs/PHASE_5_PLAN.md`.
+Phase 5A завершена; Phase 5B–5D planned. Подробный порядок работ и acceptance criteria зафиксированы в `docs/PHASE_5_PLAN.md`.
 
-- VoiceProfile;
+- VoiceProfile foundation implemented;
 - VoxCPM2Provider;
 - ElevenLabsProvider as optional fallback;
 - mocks;
@@ -185,7 +196,7 @@ Phase 5: Provider-neutral voices and TTS
 
 ## Not started
 
-- Voice profiles and TTS (Phase 5).
+- Voice CRUD, generation worker/API, history UI and real provider adapters (Phase 5B–5D).
 - Timing fit (Phase 6).
 - Selective audio routing (Phase 6A).
 - Final outputs (Phase 7).
@@ -202,8 +213,8 @@ Phase 5: Provider-neutral voices and TTS
 
 ## Следующий шаг
 
-1. Начать Phase 5A из `docs/PHASE_5_PLAN.md`: DB models/migration, provider contracts, real mock WAV, eligibility/cache services и backend tests.
-2. Не начинать Phase 5B/C/D до прохождения acceptance Phase 5A.
+1. Начать Phase 5B из `docs/PHASE_5_PLAN.md`: voice CRUD/mapping, preview, batch/single generation, history/activation/audio endpoint и stale marking.
+2. Не начинать frontend Phase 5C и optional providers Phase 5D до прохождения acceptance Phase 5B.
 
 Пользователь запускает frontend/backend/worker вручную; агенты не должны автоматически запускать серверы или долгоживущие процессы.
 
@@ -212,6 +223,17 @@ Phase 5: Provider-neutral voices and TTS
 Нет.
 
 ## Верификация
+
+Проверка после Phase 5A:
+
+- `.\.venv\Scripts\python.exe -m ruff check app tests` пройден.
+- `.\.venv\Scripts\python.exe -m mypy app tests` пройден: 74 source files.
+- `.\.venv\Scripts\python.exe -m pytest --basetemp=.pytest_temp_phase5a` пройден: 41 passed, 1 warning.
+- `.\.venv\Scripts\python.exe -m alembic heads` пройден: `0005_phase5 (head)`.
+- Новая SQLite БД успешно прошла полный `alembic upgrade head`.
+- Migration `0005_phase5` успешно прошла downgrade до `0004_phase4` и повторный upgrade.
+- Frontend checks на неизменённом коде пройдены: lint, typecheck, 6 tests и production build.
+- Worker и серверы не запускались.
 
 Проверка после Phase 4:
 

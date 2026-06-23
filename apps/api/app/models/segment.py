@@ -37,8 +37,12 @@ class Segment(Base):
     translation_model: Mapped[str | None] = mapped_column(String(255), nullable=True)
     skip_tts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    voice_profile_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    active_tts_asset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    voice_profile_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("voice_profiles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    active_tts_asset_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("tts_assets.id", ondelete="SET NULL"), nullable=True
+    )
     overlap_type: Mapped[str] = mapped_column(String(40), nullable=False, default="NONE")
     overlap_group_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     audio_action: Mapped[str] = mapped_column(String(40), nullable=False, default="KEEP_ORIGINAL")

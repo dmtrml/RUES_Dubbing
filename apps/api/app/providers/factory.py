@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 from app.core.config import Settings
-from app.providers.contracts import DiarizationProvider, TranscriptionProvider, TranslationProvider
+from app.providers.contracts import (
+    DiarizationProvider,
+    TranscriptionProvider,
+    TranslationProvider,
+    TTSProvider,
+)
 from app.providers.faster_whisper import FasterWhisperTranscriptionProvider
 from app.providers.mocks import (
     MockDiarizationProvider,
     MockTranscriptionProvider,
     MockTranslationProvider,
+    MockTTSProvider,
 )
 from app.providers.openai_compatible_translation import OpenAICompatibleTranslationProvider
 from app.providers.pyannote import PyannoteDiarizationProvider
@@ -33,6 +39,16 @@ def get_translation_provider(settings: Settings) -> TranslationProvider:
     raise AppError(
         "UNKNOWN_TRANSLATION_PROVIDER",
         f"Неизвестный Translation provider: {settings.translation_provider}.",
+        recoverable=False,
+    )
+
+
+def get_tts_provider(settings: Settings) -> TTSProvider:
+    if settings.tts_provider == "mock":
+        return MockTTSProvider()
+    raise AppError(
+        "UNKNOWN_TTS_PROVIDER",
+        f"Неизвестный TTS provider: {settings.tts_provider}.",
         recoverable=False,
     )
 

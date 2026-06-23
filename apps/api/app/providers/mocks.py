@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import math
+import struct
+import wave
 from pathlib import Path
 
 from app.providers.contracts import (
@@ -118,9 +122,31 @@ class MockTranslationProvider:
 
 
 class MockTTSProvider:
+    sample_rate = 16_000
+
     async def synthesize(self, request: TTSRequest) -> TTSResult:
+        request.output_dir.mkdir(parents=True, exist_ok=True)
+        output_path = request.output_dir / "source.wav"
+        duration_ms = max(400, min(15_000, len(request.text.strip()) * 55))
+        frame_count = round(self.sample_rate * duration_ms / 1000)
+        fingerprint = request.external_voice_id or request.voice_profile_id
+        digest = hashlib.sha256(fingerprint.encode("utf-8")).digest()
+        frequency = 180 + int.from_bytes(digest[:2], "big") % 220
+        amplitude = 1_800
+
+        with wave.open(str(output_path), "wb") as wav_file:
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(self.sample_rate)
+            frames = bytearray()
+            for index in range(frame_count):
+                angle = 2 * math.pi * frequency * index / self.sample_rate
+                sample = round(amplitude * math.sin(angle))
+                frames.extend(struct.pack("<h", sample))
+            wav_file.writeframes(frames)
+
         return TTSResult(
-            audio_path=Path("mock") / f"{request.segment_id}.wav",
-            duration_ms=1000,
-            cached=True,
+            provider="mock",
+            model_id=request.model_id,
+            source_path=output_path,
         )

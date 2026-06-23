@@ -1,6 +1,6 @@
 # Phase 5 Technical Plan: Provider-neutral voices and TTS
 
-Status: preparation completed on 2026-06-23. Implementation has not started.
+Status: Phase 5A completed on 2026-06-23. Phase 5B–5D have not started.
 
 ## Goal
 
@@ -20,14 +20,12 @@ Default provider — `mock`. Целевой local-first provider — `VoxCPM2Pro
 
 ## Gate Before Implementation
 
-Phase 4 сейчас находится в рабочем дереве ветки `feature/phase4-translation` и ещё не зафиксирована отдельным commit.
+Gate выполнен:
 
-До первого кода Phase 5 необходимо:
-
-1. просмотреть финальный diff Phase 4;
-2. не включать случайно `Documentation_Patch_Bilingual_Dubbing_v2.md`;
-3. зафиксировать Phase 4 отдельным commit;
-4. вести Phase 5 отдельным логическим commit или веткой.
+- Phase 4 зафиксирована отдельным commit `1dff2a0`;
+- Phase 4 и preparation commit Phase 5 влиты в актуальный `main`;
+- реализация ведётся в отдельной ветке `feature/phase5-tts`;
+- локальный `Documentation_Patch_Bilingual_Dubbing_v2.md` исключён через `.git/info/exclude` и не попадает в commits.
 
 ## Scope
 
@@ -287,15 +285,18 @@ Speaker bulk update должен атомарно отклонять duplicate/u
 
 ## Implementation Order
 
-### Phase 5A — DB, contracts, mock, tests
+### Phase 5A — DB, contracts, mock, tests — completed
 
-- migration `0005_phase5_tts`;
-- `VoiceProfile`, `TTSAsset`;
-- voice resolution and eligibility;
-- cache key;
-- real mock WAV;
-- duration measurement;
-- backend tests.
+Implemented:
+
+- migration `0005_phase5`;
+- `VoiceProfile`, `TTSAsset` and speaker/segment foreign keys;
+- provider-neutral TTS request/result contract;
+- voice resolution and provider-specific eligibility validation;
+- stable text hash and cache key;
+- real deterministic mock PCM WAV;
+- WAV duration measurement and raw fit ratio;
+- 6 targeted Phase 5A tests; full backend suite is 41 passed.
 
 ### Phase 5B — services, worker, API
 

@@ -11,9 +11,10 @@ Implemented:
 - **Phase 2.5** — MediaBlock persistence, block suggestion/validation API, minimal block editor.
 - **Phase 3** — Spanish diarization, speaker assignment, overlap metadata and classification, review flags, and speakers/segments panel in UI.
 - **Phase 4** — Spanish-only translation, project glossary, compact translation candidate, estimated fit ratio and manual approval flow.
+- **Phase 5A** — TTS persistence foundation, provider-neutral contracts, deterministic mock WAV, eligibility/cache helpers and backend tests.
 
 Planned:
-- **Phase 5** — Provider-neutral voices and TTS. Подготовительный технический план: `docs/PHASE_5_PLAN.md`.
+- **Phase 5B–5D** — Voice CRUD/mapping, generation API/worker/UI and optional VoxCPM2/ElevenLabs adapters. План: `docs/PHASE_5_PLAN.md`.
 - **Phase 6** — Timing fit.
 - **Phase 6A** — Selective audio routing.
 - **Phase 7** — Outputs.

@@ -76,14 +76,24 @@ class TranslationOutput:
 class TTSRequest:
     segment_id: str
     text: str
-    voice_id: str
+    language_code: str
+    previous_text: str | None
+    next_text: str | None
+    voice_profile_id: str
+    external_voice_id: str | None
+    reference_audio_path: Path | None
+    reference_text: str | None
+    model_id: str
+    settings: dict[str, object]
+    output_dir: Path
 
 
 @dataclass(frozen=True)
 class TTSResult:
-    audio_path: Path
-    duration_ms: int
-    cached: bool
+    provider: str
+    model_id: str
+    source_path: Path
+    external_request_id: str | None = None
 
 
 class TranscriptionProvider(Protocol):

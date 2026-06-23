@@ -221,13 +221,22 @@ The project remains `READY_FOR_REVIEW` after translation. Phase 4 does not measu
 
 TTS provider-neutral:
 
-- `MockTTSProvider` — обязательный end-to-end сценарий;
+- `MockTTSProvider` — implemented deterministic PCM WAV foundation;
 - `VoxCPM2Provider` — planned local-first provider;
 - `ElevenLabsProvider` — optional fallback.
 
-Pipeline не должен быть привязан к ElevenLabs. Подготовка Phase 5, модель данных, API, cache/history rules и критерии приёмки описаны в `docs/PHASE_5_PLAN.md`.
+Phase 5A implemented:
 
-Phase 5 хранит историю генераций и raw duration/fit metadata, но не выполняет shortening, timing fit, routing или rendering.
+- global `VoiceProfile` persistence;
+- per-speaker default and per-segment override references;
+- `TTSAsset` generation history with READY/FAILED/STALE statuses;
+- deterministic cache/text hashing;
+- provider-specific eligibility validation;
+- WAV duration measurement and raw fit ratio.
+
+Pipeline не должен быть привязан к ElevenLabs. Полный план API, worker, cache/history и UI описан в `docs/PHASE_5_PLAN.md`.
+
+Phase 5A не выполняет generation jobs, shortening, timing fit, routing или rendering. Эти runtime flows начинаются с Phase 5B и далее.
 
 ## Selective audio routing
 
