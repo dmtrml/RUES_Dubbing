@@ -76,16 +76,42 @@ class MockTranslationProvider:
         segments: list[TranslationInput],
         glossary: dict[str, str],
     ) -> list[TranslationOutput]:
-        return [
-            TranslationOutput(
-                segment_id=segment.segment_id,
-                language="unknown",
-                translation=None,
-                needs_review=True,
-                flags=["MOCK_PROVIDER"],
+        from app.services.language_detection import detect_language
+
+        results: list[TranslationOutput] = []
+        for segment in segments:
+            detection = detect_language(segment.source_text)
+            if detection.language != "es":
+                results.append(
+                    TranslationOutput(
+                        segment_id=segment.segment_id,
+                        language=detection.language,
+                        language_confidence=detection.confidence,
+                        translation=None,
+                        compact_translation=None,
+                        needs_review=True,
+                        flags=list(dict.fromkeys(detection.flags + ["MOCK_PROVIDER"])),
+                    )
+                )
+                continue
+
+            translated_source = segment.source_text
+            for source_term, target_term in glossary.items():
+                translated_source = translated_source.replace(source_term, target_term)
+            translation = f"[RU mock] {translated_source}"
+            compact = f"[RU compact] {translated_source}"
+            results.append(
+                TranslationOutput(
+                    segment_id=segment.segment_id,
+                    language="es",
+                    language_confidence=detection.confidence,
+                    translation=translation,
+                    compact_translation=compact,
+                    needs_review=False,
+                    flags=list(dict.fromkeys(detection.flags + ["MOCK_PROVIDER"])),
+                )
             )
-            for segment in segments
-        ]
+        return results
 
     async def shorten(self, text: str, target_duration_ms: int) -> str:
         return text

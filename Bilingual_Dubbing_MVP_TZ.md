@@ -8,7 +8,7 @@
 - `ES_DUB` блоки дублируются на русский по спикерам.
 - Перебивания описываются через overlap metadata и review gate.
 - Основной целевой TTS — local-first `VoxCPM2Provider`; ElevenLabs остаётся optional fallback для отдельных сегментов.
-- Phase 0, Phase 1, Phase 2, Phase 2.5 и Phase 3 уже реализованы. Phase 4 и дальше — planned.
+- Phase 0, Phase 1, Phase 2, Phase 2.5, Phase 3 и Phase 4 уже реализованы. Phase 5 и дальше — planned.
 
 ---
 
@@ -1088,7 +1088,7 @@ create → upload → analyze with mocks → review → generate with mocks → 
 - classification перекрытий (NONE, SHORT_BACKCHANNEL, CONTENT_OVERLAP) и выставление флага review_required для сложных наложений;
 - базовый UI редактора спикеров и реплик (переименование, смена спикера, редактирование текста, сохранение в БД).
 
-## Phase 4. Язык и перевод
+## Phase 4. Язык и перевод (Реализовано)
 
 - TranslationProvider;
 - strict JSON;

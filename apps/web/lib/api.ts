@@ -73,6 +73,15 @@ export type SegmentWord = {
   probability: number | null;
 };
 
+export type GlossaryTerm = {
+  id: string;
+  project_id: string;
+  source_term: string;
+  target_term: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Segment = {
   id: string;
   project_id: string;
@@ -83,8 +92,14 @@ export type Segment = {
   speaker_id: string | null;
   speaker_confidence: number | null;
   detected_language: string;
+  language_confidence: number | null;
   source_text: string;
   translated_text: string | null;
+  compact_translation: string | null;
+  estimated_fit_ratio: number | null;
+  review_flags: string[];
+  translation_provider: string | null;
+  translation_model: string | null;
   skip_tts: boolean;
   approved: boolean;
   voice_profile_id: string | null;
@@ -267,6 +282,31 @@ export async function retryJob(jobId: string): Promise<Job> {
 
 export async function cancelJob(jobId: string): Promise<Job> {
   return requestJson<Job>(`/jobs/${jobId}/cancel`, { method: "POST" });
+}
+
+export async function translateProject(projectId: string): Promise<Job> {
+  return requestJson<Job>(`/projects/${projectId}/translate`, { method: "POST" });
+}
+
+export async function listProjectGlossary(projectId: string): Promise<GlossaryTerm[]> {
+  const response = await requestJson<{ terms: GlossaryTerm[] }>(
+    `/projects/${projectId}/glossary`,
+  );
+  return response.terms;
+}
+
+export async function saveProjectGlossary(
+  projectId: string,
+  terms: { id?: string | null; source_term: string; target_term: string }[],
+): Promise<GlossaryTerm[]> {
+  const response = await requestJson<{ terms: GlossaryTerm[] }>(
+    `/projects/${projectId}/glossary`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ terms }),
+    },
+  );
+  return response.terms;
 }
 
 export async function diarizeProject(projectId: string): Promise<Job> {

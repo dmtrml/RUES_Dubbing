@@ -27,8 +27,14 @@ class Segment(Base):
     )
     speaker_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     detected_language: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
+    language_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     source_text: Mapped[str] = mapped_column(Text, nullable=False)
     translated_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    compact_translation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    estimated_fit_ratio: Mapped[float | None] = mapped_column(Float, nullable=True)
+    review_flags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    translation_provider: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    translation_model: Mapped[str | None] = mapped_column(String(255), nullable=True)
     skip_tts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     voice_profile_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
@@ -38,6 +44,14 @@ class Segment(Base):
     audio_action: Mapped[str] = mapped_column(String(40), nullable=False, default="KEEP_ORIGINAL")
     review_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     words_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    @property
+    def review_flags(self) -> list[str]:
+        import json
+        try:
+            return cast(list[str], json.loads(self.review_flags_json))
+        except Exception:
+            return []
 
     @property
     def words(self) -> list[dict[str, Any]] | None:

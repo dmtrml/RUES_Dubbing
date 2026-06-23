@@ -52,6 +52,23 @@ def build_preflight(settings: Settings) -> list[PreflightItem]:
             message=f"{settings.asr_provider} / {settings.asr_model}",
         ),
         PreflightItem(
+            name="translation_provider",
+            ok=(
+                settings.translation_provider == "mock"
+                or (
+                    settings.translation_provider == "openai_compatible"
+                    and bool(settings.llm_base_url)
+                    and bool(settings.llm_api_key)
+                    and bool(settings.llm_model)
+                )
+            ),
+            message=(
+                "mock / локальный тестовый сценарий"
+                if settings.translation_provider == "mock"
+                else f"{settings.translation_provider} / {settings.llm_model or 'model not set'}"
+            ),
+        ),
+        PreflightItem(
             name="gpu",
             ok=True,
             message=(

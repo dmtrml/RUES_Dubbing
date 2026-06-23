@@ -10,9 +10,9 @@ Implemented:
 - **Phase 2** — FFmpeg audio extraction, `TRANSCRIBE` job, mock/faster-whisper ASR providers, raw words/segments, ASR/GPU preflight diagnostics.
 - **Phase 2.5** — MediaBlock persistence, block suggestion/validation API, minimal block editor.
 - **Phase 3** — Spanish diarization, speaker assignment, overlap metadata and classification, review flags, and speakers/segments panel in UI.
+- **Phase 4** — Spanish-only translation, project glossary, compact translation candidate, estimated fit ratio and manual approval flow.
 
 Planned:
-- **Phase 4** — Spanish-only translation.
 - **Phase 5** — Provider-neutral voices and TTS.
 - **Phase 6** — Timing fit.
 - **Phase 6A** — Selective audio routing.
@@ -105,7 +105,7 @@ cd apps/api
 python -m app.worker.main
 ```
 
-В Фазе 1 воркер постоянно опрашивает SQLite-очередь и обрабатывает `PROBE` jobs. Остановить его можно через `Ctrl+C` или закрытием окна PowerShell.
+Воркер постоянно опрашивает SQLite-очередь и обрабатывает `PROBE`, `TRANSCRIBE`, `DIARIZE` и `TRANSLATE` jobs. Остановить его можно через `Ctrl+C` или закрытием окна PowerShell.
 
 Фронтенд:
 
@@ -164,6 +164,14 @@ npm run test:e2e
 - Результаты диаризации сохраняются в БД (`speakers`, `segments`) и в рабочие файлы (`working/diarization.json` и `working/segments.json`).
 - Перебивания и наложения классифицируются как `NONE`, `SHORT_BACKCHANNEL` или `CONTENT_OVERLAP` (наложение речи, требующее ручной проверки, помечается флагом `review_required`).
 - pyannote-адаптер является опциональным и загружается лениво. По умолчанию используется Mock-провайдер диаризации.
+
+### Фаза 4
+- `TRANSLATE` job обрабатывает только сегменты внутри `ES_DUB`; `RU_ORIGINAL` и `REVIEW` не переводятся.
+- Повторный перевод не перезаписывает `approved=true` сегменты.
+- Project glossary хранится в SQLite; `working/translations.json` и `working/segments.json` являются вторичными snapshot-файлами.
+- `compact_translation` является только кандидатом, а `estimated_fit_ratio` — грубой текстовой оценкой. Подгонка аудио, `atempo` и duration measurement относятся к Phase 6.
+- `TRANSLATION_PROVIDER=mock` остаётся default. `openai_compatible` включается опционально через backend `.env`.
+- После перевода проект остаётся `READY_FOR_REVIEW`, пока пользователь вручную не проверит и не одобрит реплики.
 
 ## Локальные URL-адреса
 

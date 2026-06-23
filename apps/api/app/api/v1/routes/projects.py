@@ -3,11 +3,14 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
-from app.models.job import JobType
+from app.models.job import Job, JobStatus, JobType
+from app.models.media_block import MediaBlock, MediaBlockMode
+from app.models.segment import Segment
 from app.schemas.jobs import JobRead
 from app.schemas.projects import ProjectCreate, ProjectOutputs, ProjectRead, UploadResponse
 from app.services.errors import AppError
@@ -102,6 +105,35 @@ def diarize_project_endpoint(project_id: str, db: DbSession) -> JobRead:
 )
 def translate_project_endpoint(project_id: str, db: DbSession) -> JobRead:
     project = require_project(db, project_id)
+    has_segments = db.scalar(
+        select(Segment.id).where(Segment.project_id == project.id).limit(1)
+    )
+    if has_segments is None:
+        raise AppError("SEGMENTS_MISSING", "Сначала выполните разделение проекта на реплики.")
+
+    has_es_block = db.scalar(
+        select(MediaBlock.id)
+        .where(
+            MediaBlock.project_id == project.id,
+            MediaBlock.mode == MediaBlockMode.ES_DUB.value,
+        )
+        .limit(1)
+    )
+    if has_es_block is None:
+        raise AppError("ES_BLOCKS_MISSING", "В проекте нет блоков ES_DUB для перевода.")
+
+    active_job = db.scalar(
+        select(Job)
+        .where(
+            Job.project_id == project.id,
+            Job.type == JobType.TRANSLATE.value,
+            Job.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
+        )
+        .limit(1)
+    )
+    if active_job is not None:
+        raise AppError("TRANSLATION_ALREADY_RUNNING", "Перевод проекта уже запущен.")
+
     job = create_job(db, project.id, JobType.TRANSLATE)
     return JobRead.model_validate(job)
 

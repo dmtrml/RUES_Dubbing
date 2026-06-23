@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Database,
   FileVideo,
+  Languages,
   Lock,
   Plus,
   Save,
@@ -20,6 +21,7 @@ import { PipelineSteps } from "@/components/pipeline-steps";
 import { StatusPill } from "@/components/status-pill";
 import { Button } from "@/components/ui/button";
 import { blockModeLabels, createReviewBlock, toBlockWrite } from "@/lib/blocks";
+import { canApproveSegment, estimatedFitState } from "@/lib/translation";
 import {
   analyzeProject,
   type ApiHealth,
@@ -29,8 +31,10 @@ import {
   deleteProject,
   diarizeProject,
   getApiPreflight,
+  type GlossaryTerm,
   type Job,
   listProjectBlocks,
+  listProjectGlossary,
   listProjectJobs,
   listProjects,
   listProjectSegments,
@@ -38,11 +42,13 @@ import {
   type MediaBlock,
   type Project,
   saveProjectBlocks,
+  saveProjectGlossary,
   saveProjectSegments,
   saveProjectSpeakers,
   type Segment,
   type Speaker,
   suggestProjectBlocks,
+  translateProject,
   uploadProjectSource,
   validateProjectBlocks,
 } from "@/lib/api";
@@ -113,9 +119,20 @@ function getProjectTone(status: string) {
   return "neutral" as const;
 }
 
-function buildPipeline(status: string) {
+function buildPipeline(status: string, activeJobType?: string) {
+  const jobActiveIndex =
+    activeJobType === "PROBE"
+      ? 1
+      : activeJobType === "TRANSCRIBE"
+        ? 2
+        : activeJobType === "DIARIZE"
+          ? 4
+          : activeJobType === "TRANSLATE"
+            ? 5
+            : null;
   const activeIndex =
-    status === "EMPTY"
+    jobActiveIndex ??
+    (status === "EMPTY"
       ? 0
       : status === "UPLOADED"
         ? 1
@@ -125,7 +142,7 @@ function buildPipeline(status: string) {
             ? 3
             : status === "FAILED"
               ? 0
-              : 3;
+              : 3);
 
   return pipelineLabels.map((label, index) => ({
     label,
@@ -151,6 +168,14 @@ function validationTone(validation: BlockValidationResult | null) {
   return validation.ok ? ("success" as const) : ("warning" as const);
 }
 
+function isActiveJob(job: Job) {
+  return job.status === "QUEUED" || job.status === "RUNNING";
+}
+
+function hasSucceededJob(jobs: Job[], type: string) {
+  return jobs.some((job) => job.type === type && job.status === "SUCCEEDED");
+}
+
 export function ProjectDashboard({
   initialHealth,
   initialPreflight,
@@ -173,15 +198,22 @@ export function ProjectDashboard({
 
   const [speakers, setSpeakers] = useState<Speaker[]>([]);
   const [segments, setSegments] = useState<Segment[]>([]);
+  const [glossary, setGlossary] = useState<GlossaryTerm[]>([]);
   const [speakerMessage, setSpeakerMessage] = useState<string | null>(null);
   const [segmentMessage, setSegmentMessage] = useState<string | null>(null);
+  const [translationMessage, setTranslationMessage] = useState<string | null>(null);
+  const [glossaryMessage, setGlossaryMessage] = useState<string | null>(null);
   const wasDiarizeActive = useRef(false);
+  const wasTranslateActive = useRef(false);
 
   const selectedProject = useMemo(
     () => projects.find((project) => project.id === selectedProjectId) ?? projects[0] ?? null,
     [projects, selectedProjectId],
   );
   const visibleJobs = selectedProject ? jobs : [];
+  const activeJob = visibleJobs.find(isActiveJob) ?? null;
+  const highlightedJob =
+    activeJob ?? (visibleJobs[0]?.status === "FAILED" ? visibleJobs[0] : null);
   const ffmpegCheck = preflight.checks.find((check) => check.name === "ffmpeg");
   const ffprobeCheck = preflight.checks.find((check) => check.name === "ffprobe");
   const mediaToolsReady = ffmpegCheck?.ok === true && ffprobeCheck?.ok === true;
@@ -189,6 +221,29 @@ export function ProjectDashboard({
     ? "FFmpeg и ffprobe доступны."
     : "Нужны FFmpeg и ffprobe: без них видео загрузится, но анализ и транскрипция не запустятся.";
   const uploadDisabled = !selectedProject || isPending || !mediaToolsReady;
+  const transcriptionReady =
+    selectedProject?.status === "READY_FOR_REVIEW" ||
+    selectedProject?.status === "READY_FOR_TTS" ||
+    selectedProject?.status === "GENERATING_TTS" ||
+    selectedProject?.status === "READY_TO_RENDER" ||
+    selectedProject?.status === "RENDERING" ||
+    selectedProject?.status === "COMPLETED" ||
+    hasSucceededJob(visibleJobs, "TRANSCRIBE");
+  const suggestDisabled = !selectedProject || isPending || !transcriptionReady;
+  const suggestTitle = !selectedProject
+    ? "Выбери проект."
+    : transcriptionReady
+      ? "Предложить языковые блоки."
+      : "Сначала нажми «Расшифровать» и дождись завершения TRANSCRIBE.";
+  const hasEsDubBlock = blocks.some((block) => block.mode === "ES_DUB");
+  const translationDisabled = !selectedProject || isPending || segments.length === 0 || !hasEsDubBlock;
+  const translationTitle = !selectedProject
+    ? "Выбери проект."
+    : segments.length === 0
+      ? "Сначала раздели проект по спикерам."
+      : hasEsDubBlock
+        ? "Перевести испанские реплики."
+        : "Нужен хотя бы один блок ES_DUB. Измени тип блока, сохрани и снова раздели по спикерам.";
 
   async function refreshProjects() {
     const nextProjects = await listProjects();
@@ -202,6 +257,10 @@ export function ProjectDashboard({
 
   async function refreshBlocks(projectId: string) {
     setBlocks(await listProjectBlocks(projectId));
+  }
+
+  async function refreshGlossary(projectId: string) {
+    setGlossary(await listProjectGlossary(projectId));
   }
 
   async function refreshDiarization(projectId: string) {
@@ -239,6 +298,7 @@ export function ProjectDashboard({
       refreshJobs(selectedProject.id).catch(() => undefined);
       refreshBlocks(selectedProject.id).catch(() => undefined);
       refreshDiarization(selectedProject.id).catch(() => undefined);
+      refreshGlossary(selectedProject.id).catch(() => undefined);
     }, 0);
     const timer = window.setInterval(async () => {
       try {
@@ -254,6 +314,22 @@ export function ProjectDashboard({
         } else if (wasDiarizeActive.current) {
           wasDiarizeActive.current = false;
           await refreshDiarization(selectedProject.id);
+        }
+
+        const latestTranslateJob = nextJobs.find((job) => job.type === "TRANSLATE");
+        const hasActiveTranslate = nextJobs.some(
+          (j) => j.type === "TRANSLATE" && (j.status === "QUEUED" || j.status === "RUNNING"),
+        );
+        if (hasActiveTranslate) {
+          wasTranslateActive.current = true;
+        } else if (wasTranslateActive.current) {
+          wasTranslateActive.current = false;
+          await refreshDiarization(selectedProject.id);
+          setTranslationMessage(
+            latestTranslateJob?.status === "FAILED"
+              ? latestTranslateJob.error_message ?? "Перевод завершился ошибкой."
+              : "Перевод завершён. Проверьте и одобрите реплики.",
+          );
         }
       } catch {
         // ignore
@@ -346,6 +422,10 @@ export function ProjectDashboard({
 
   function suggestBlocks() {
     if (!selectedProject) {
+      return;
+    }
+    if (!transcriptionReady) {
+      setBlockMessage("Сначала нажми «Расшифровать» и дождись завершения TRANSCRIBE.");
       return;
     }
 
@@ -442,6 +522,95 @@ export function ProjectDashboard({
     });
   }
 
+  function startTranslation() {
+    if (!selectedProject) {
+      return;
+    }
+    if (segments.length === 0) {
+      setTranslationMessage("Сначала раздели проект по спикерам.");
+      return;
+    }
+    if (!hasEsDubBlock) {
+      setTranslationMessage("Для перевода нужен хотя бы один блок ES_DUB. Измени тип блока, сохрани и снова раздели по спикерам.");
+      return;
+    }
+    setTranslationMessage(null);
+    setError(null);
+    startTransition(async () => {
+      try {
+        await translateProject(selectedProject.id);
+        wasTranslateActive.current = true;
+        await refreshJobs(selectedProject.id);
+        setTranslationMessage("Запущен перевод испанских реплик. Одобренные реплики защищены.");
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "Не удалось запустить перевод.");
+      }
+    });
+  }
+
+  function addGlossaryTerm() {
+    if (!selectedProject) {
+      return;
+    }
+    const now = new Date().toISOString();
+    setGlossary((current) => [
+      ...current,
+      {
+        id: `draft-${crypto.randomUUID()}`,
+        project_id: selectedProject.id,
+        source_term: "",
+        target_term: "",
+        created_at: now,
+        updated_at: now,
+      },
+    ]);
+  }
+
+  function patchGlossaryTerm(termId: string, patch: Partial<GlossaryTerm>) {
+    setGlossary((current) =>
+      current.map((term) => (term.id === termId ? { ...term, ...patch } : term)),
+    );
+  }
+
+  function removeGlossaryTerm(termId: string) {
+    setGlossary((current) => current.filter((term) => term.id !== termId));
+  }
+
+  function saveGlossary() {
+    if (!selectedProject) {
+      return;
+    }
+    setGlossaryMessage(null);
+    startTransition(async () => {
+      try {
+        const nextGlossary = await saveProjectGlossary(
+          selectedProject.id,
+          glossary
+            .filter((term) => term.source_term.trim() && term.target_term.trim())
+            .map((term) => ({
+              id: term.id.startsWith("draft-") ? null : term.id,
+              source_term: term.source_term.trim(),
+              target_term: term.target_term.trim(),
+            })),
+        );
+        setGlossary(nextGlossary);
+        setGlossaryMessage("Глоссарий сохранён.");
+      } catch (caught) {
+        setGlossaryMessage(caught instanceof Error ? caught.message : "Не удалось сохранить глоссарий.");
+      }
+    });
+  }
+
+  function applyCompactTranslation(segment: Segment) {
+    if (!segment.compact_translation) {
+      return;
+    }
+    patchSegment(segment.id, {
+      translated_text: segment.compact_translation,
+      approved: false,
+    });
+  }
+
   function saveSpeakers() {
     if (!selectedProject) {
       return;
@@ -480,6 +649,9 @@ export function ProjectDashboard({
           audio_action: seg.audio_action,
           review_required: seg.review_required,
           source_text: seg.source_text,
+          translated_text: seg.translated_text,
+          compact_translation: seg.compact_translation,
+          detected_language: seg.detected_language,
         }));
         const nextSegments = await saveProjectSegments(selectedProject.id, payload);
         setSegments(nextSegments);
@@ -491,8 +663,17 @@ export function ProjectDashboard({
   }
 
   function patchSegment(segmentId: string, patch: Partial<Segment>) {
+    const invalidatesApproval =
+      "source_text" in patch ||
+      "translated_text" in patch ||
+      "compact_translation" in patch ||
+      "detected_language" in patch;
     setSegments((current) =>
-      current.map((s) => (s.id === segmentId ? { ...s, ...patch } : s)),
+      current.map((segment) =>
+        segment.id === segmentId
+          ? { ...segment, ...patch, ...(invalidatesApproval ? { approved: false } : {}) }
+          : segment,
+      ),
     );
   }
 
@@ -501,7 +682,7 @@ export function ProjectDashboard({
       <div className="mx-auto flex max-w-7xl flex-col gap-5">
         <section className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-sm text-[var(--muted)]">Локальный MVP · Phase 2.5</p>
+            <p className="text-sm text-[var(--muted)]">Локальный MVP · Phase 4</p>
             <h1 className="mt-1 text-3xl font-semibold tracking-normal">Панель проектов</h1>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -637,7 +818,43 @@ export function ProjectDashboard({
                 {selectedProject ? statusLabels[selectedProject.status] ?? selectedProject.status : "Нет проекта"}
               </StatusPill>
             </div>
-            <PipelineSteps steps={buildPipeline(selectedProject?.status ?? "EMPTY")} />
+            <PipelineSteps steps={buildPipeline(selectedProject?.status ?? "EMPTY", activeJob?.type)} />
+            {highlightedJob ? (
+              <div className="mt-3 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="font-medium">
+                      {isActiveJob(highlightedJob) ? "Текущая задача" : "Последняя ошибка"}:{" "}
+                      {highlightedJob.type}
+                    </div>
+                    <div className="mt-1 text-xs text-[var(--muted)]">
+                      {highlightedJob.stage_message ??
+                        highlightedJob.error_message ??
+                        "Ожидает обработки worker-ом."}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="h-2 w-28 rounded-full bg-[var(--surface-subtle)]">
+                      <div
+                        className="h-2 rounded-full bg-[var(--accent)]"
+                        style={{ width: `${highlightedJob.progress}%` }}
+                      />
+                    </div>
+                    <StatusPill
+                      tone={
+                        highlightedJob.status === "SUCCEEDED"
+                          ? "success"
+                          : highlightedJob.status === "FAILED"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    >
+                      {highlightedJob.status}
+                    </StatusPill>
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
         </section>
 
@@ -751,7 +968,7 @@ export function ProjectDashboard({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button disabled={!selectedProject || isPending} onClick={suggestBlocks} type="button">
+              <Button disabled={suggestDisabled} onClick={suggestBlocks} title={suggestTitle} type="button">
                 <Wand2 aria-hidden="true" className="size-4" />
                 Предложить
               </Button>
@@ -904,11 +1121,18 @@ export function ProjectDashboard({
           <section className="rounded-md border border-[var(--border)] bg-[var(--surface)]">
             <div className="flex flex-col gap-3 border-b border-[var(--border)] px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <h2 className="text-base font-semibold">Спикеры и реплики</h2>
+                <h2 className="text-base font-semibold">Спикеры, перевод и проверка</h2>
                 <p className="mt-1 text-sm text-[var(--muted)]">
-                  Настройка имен спикеров и редактирование реплик после разделения.
+                  Переводятся только реплики ES_DUB. Fit ratio здесь только предварительный.
                 </p>
+                {translationMessage ? (
+                  <p className="mt-1 text-xs text-[var(--muted)]">{translationMessage}</p>
+                ) : null}
               </div>
+              <Button disabled={translationDisabled} onClick={startTranslation} title={translationTitle} type="button">
+                <Languages aria-hidden="true" className="size-4" />
+                Перевести испанские реплики
+              </Button>
             </div>
 
             <div className="grid gap-6 p-4 lg:grid-cols-[280px_1fr]">
@@ -935,6 +1159,64 @@ export function ProjectDashboard({
                   <Save aria-hidden="true" className="size-4 mr-2" />
                   Сохранить имена
                 </Button>
+
+                <div className="border-t border-[var(--border)] pt-4">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-[var(--foreground)]">Глоссарий проекта</h3>
+                    <Button onClick={addGlossaryTerm} type="button" variant="ghost">
+                      <Plus aria-hidden="true" className="size-4" />
+                    </Button>
+                  </div>
+                  {glossaryMessage ? (
+                    <div className="mb-2 text-xs text-[var(--muted)]">{glossaryMessage}</div>
+                  ) : null}
+                  <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
+                    {glossary.length === 0 ? (
+                      <p className="text-xs text-[var(--muted)]">Термины пока не добавлены.</p>
+                    ) : (
+                      glossary.map((term) => (
+                        <div className="grid grid-cols-[1fr_1fr_auto] gap-1" key={term.id}>
+                          <input
+                            aria-label="Испанский термин"
+                            className="h-8 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-2 text-xs outline-none focus:border-[var(--accent)]"
+                            onChange={(event) =>
+                              patchGlossaryTerm(term.id, { source_term: event.target.value })
+                            }
+                            placeholder="hormigón"
+                            value={term.source_term}
+                          />
+                          <input
+                            aria-label="Русский перевод термина"
+                            className="h-8 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-2 text-xs outline-none focus:border-[var(--accent)]"
+                            onChange={(event) =>
+                              patchGlossaryTerm(term.id, { target_term: event.target.value })
+                            }
+                            placeholder="бетон"
+                            value={term.target_term}
+                          />
+                          <Button
+                            aria-label="Удалить термин"
+                            onClick={() => removeGlossaryTerm(term.id)}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <Trash2 aria-hidden="true" className="size-4" />
+                          </Button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <Button
+                    className="mt-3 w-full"
+                    disabled={isPending}
+                    onClick={saveGlossary}
+                    type="button"
+                    variant="secondary"
+                  >
+                    <Save aria-hidden="true" className="size-4" />
+                    Сохранить глоссарий
+                  </Button>
+                </div>
               </div>
 
               {/* Right Column: Segments */}
@@ -950,7 +1232,11 @@ export function ProjectDashboard({
                         <th className="px-3 py-2 font-medium w-12">#</th>
                         <th className="px-3 py-2 font-medium w-32">Время</th>
                         <th className="px-3 py-2 font-medium w-36">Спикер</th>
-                        <th className="px-3 py-2 font-medium">Текст</th>
+                        <th className="min-w-56 px-3 py-2 font-medium">Исходный текст</th>
+                        <th className="w-28 px-3 py-2 font-medium">Язык</th>
+                        <th className="min-w-64 px-3 py-2 font-medium">Перевод</th>
+                        <th className="min-w-56 px-3 py-2 font-medium">Compact candidate</th>
+                        <th className="min-w-40 px-3 py-2 font-medium">Fit и флаги</th>
                         <th className="px-3 py-2 font-medium w-32">Коллизия</th>
                         <th className="px-3 py-2 font-medium w-24">Skip TTS</th>
                         <th className="px-3 py-2 font-medium w-24">OK</th>
@@ -982,12 +1268,85 @@ export function ProjectDashboard({
                             )}
                           </td>
                           <td className="px-3 py-2">
-                            <input
-                              className="h-8 w-full rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-2 outline-none focus:border-[var(--accent)]"
+                            <textarea
+                              className="min-h-16 w-full rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-1 outline-none focus:border-[var(--accent)]"
                               onChange={(e) => patchSegment(seg.id, { source_text: e.target.value })}
-                              type="text"
                               value={seg.source_text}
                             />
+                          </td>
+                          <td className="px-3 py-2">
+                            <select
+                              className="h-8 w-full rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-2 outline-none focus:border-[var(--accent)]"
+                              onChange={(e) => patchSegment(seg.id, { detected_language: e.target.value })}
+                              value={seg.detected_language}
+                            >
+                              <option value="ru">ru</option>
+                              <option value="es">es</option>
+                              <option value="mixed">mixed</option>
+                              <option value="unknown">unknown</option>
+                            </select>
+                            <div className="mt-1 text-[10px] text-[var(--muted)]">
+                              {seg.language_confidence === null
+                                ? "уверенность —"
+                                : `уверенность ${seg.language_confidence.toFixed(2)}`}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2">
+                            {seg.detected_language === "ru" && seg.translated_text === null ? (
+                              <span className="text-[var(--muted)]">Оригинал сохраняется</span>
+                            ) : (
+                              <textarea
+                                className="min-h-16 w-full rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-1 outline-none focus:border-[var(--accent)]"
+                                onChange={(e) =>
+                                  patchSegment(seg.id, { translated_text: e.target.value })
+                                }
+                                placeholder="Русский перевод"
+                                value={seg.translated_text ?? ""}
+                              />
+                            )}
+                          </td>
+                          <td className="px-3 py-2">
+                            {seg.compact_translation ? (
+                              <div className="flex flex-col gap-2">
+                                <p>{seg.compact_translation}</p>
+                                <Button
+                                  onClick={() => applyCompactTranslation(seg)}
+                                  type="button"
+                                  variant="secondary"
+                                >
+                                  Использовать
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-[var(--muted)]">—</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 align-top">
+                            {seg.estimated_fit_ratio === null ? (
+                              <span className="text-[var(--muted)]">Оценка —</span>
+                            ) : (
+                              <span
+                                className={`inline-block rounded px-2 py-0.5 text-[10px] font-medium ${
+                                  estimatedFitState(seg.estimated_fit_ratio) === "review"
+                                    ? "bg-red-100 text-red-800"
+                                    : estimatedFitState(seg.estimated_fit_ratio) === "warning"
+                                      ? "bg-yellow-100 text-yellow-800"
+                                      : "bg-green-100 text-green-800"
+                                }`}
+                              >
+                                estimated {seg.estimated_fit_ratio.toFixed(2)}
+                              </span>
+                            )}
+                            <div className="mt-2 flex flex-wrap gap-1">
+                              {seg.review_flags.map((flag) => (
+                                <span
+                                  className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[9px] text-[var(--muted)]"
+                                  key={flag}
+                                >
+                                  {flag}
+                                </span>
+                              ))}
+                            </div>
                           </td>
                           <td className="px-3 py-2">
                             {seg.overlap_type === "CONTENT_OVERLAP" ? (
@@ -1012,7 +1371,13 @@ export function ProjectDashboard({
                           <td className="px-3 py-2 text-center">
                             <input
                               checked={seg.approved}
+                              disabled={!canApproveSegment(seg)}
                               onChange={(e) => patchSegment(seg.id, { approved: e.target.checked })}
+                              title={
+                                seg.review_required
+                                  ? "Реплика требует явной ручной проверки"
+                                  : "Одобрить реплику"
+                              }
                               type="checkbox"
                             />
                           </td>

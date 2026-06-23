@@ -54,13 +54,20 @@ class DiarizationResult:
 class TranslationInput:
     segment_id: str
     source_text: str
+    previous_text: str | None
+    next_text: str | None
+    speaker_name: str | None
+    target_duration_ms: int
+    overlap_type: str
 
 
 @dataclass(frozen=True)
 class TranslationOutput:
     segment_id: str
     language: str
+    language_confidence: float | None
     translation: str | None
+    compact_translation: str | None
     needs_review: bool
     flags: list[str]
 

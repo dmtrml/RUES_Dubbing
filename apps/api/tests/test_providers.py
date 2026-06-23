@@ -34,14 +34,26 @@ def test_mock_translation_provider() -> None:
     provider = MockTranslationProvider()
     result = asyncio.run(
         provider.classify_and_translate(
-            [TranslationInput(segment_id="seg-1", source_text="hola")],
+            [
+                TranslationInput(
+                    segment_id="seg-1",
+                    source_text="hola",
+                    previous_text=None,
+                    next_text=None,
+                    speaker_name="Speaker 1",
+                    target_duration_ms=1000,
+                    overlap_type="NONE",
+                )
+            ],
             glossary={},
         )
     )
 
     assert result[0].segment_id == "seg-1"
-    assert result[0].needs_review is True
-    assert result[0].flags == ["MOCK_PROVIDER"]
+    assert result[0].needs_review is False
+    assert result[0].translation == "[RU mock] hola"
+    assert result[0].compact_translation == "[RU compact] hola"
+    assert result[0].flags == ["SHORT_LANGUAGE_SAMPLE", "MOCK_PROVIDER"]
 
 
 def test_mock_tts_provider() -> None:

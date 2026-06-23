@@ -2,7 +2,7 @@
 
 ## Текущая фаза
 
-Phase 3: Spanish diarization and overlap metadata
+Phase 4: Spanish-only translation
 
 Статус: завершено
 
@@ -105,6 +105,22 @@ Phase 3: Spanish diarization and overlap metadata
 - Добавлена кнопка "Разделить по спикерам" в блоки панели.
 - Реализована панель "Спикеры и реплики" для bulk-редактирования имен спикеров, спикеров реплик, текста, skip_tts и одобрения.
 
+### Phase 4 — completed
+
+- Добавлена таблица `glossary_terms` с project-level уникальностью исходного термина.
+- Расширена модель `Segment`: language confidence, compact translation, estimated fit ratio, review flags и metadata translation provider/model.
+- Реализован `TRANSLATE` job в SQLite worker.
+- Переводятся только сегменты внутри `ES_DUB`; `RU_ORIGINAL` и `REVIEW` не изменяются.
+- Повторный translation job не перезаписывает `approved=true` сегменты.
+- Добавлены эвристика языка `ru/es/mixed/unknown`, review flags и грубый text-only `estimated_fit_ratio`.
+- Добавлены `MockTranslationProvider` как default и optional `OpenAICompatibleTranslationProvider` через backend `.env`.
+- Добавлены strict JSON validation и один bounded retry только для исправления формата ответа.
+- Реализованы glossary API и UI редактор.
+- Реализованы перевод, compact candidate, fit badge, flags, ручное редактирование и approval в UI.
+- После перевода проект остаётся `READY_FOR_REVIEW`.
+- SQLite является источником истины; `segments.json` и `translations.json` используются только как secondary snapshots.
+- Добавлены backend Phase 4 tests и frontend translation helper tests.
+
 ## Documented target
 
 Целевая продуктовая модель v2 описана в `Bilingual_Dubbing_MVP_TZ.md`:
@@ -118,14 +134,6 @@ Phase 3: Spanish diarization and overlap metadata
 - selective audio routing без обязательного Demucs/source separation planned.
 
 ## Planned
-
-### Phase 4 — Spanish-only translation
-
-- перевод только ES;
-- glossary;
-- compact translation;
-- estimated fit ratio;
-- approval/review flow.
 
 ### Phase 5 — Provider-neutral voices and TTS
 
@@ -173,7 +181,6 @@ Phase 3: Spanish diarization and overlap metadata
 
 ## Not started
 
-- Translation (Phase 4).
 - Voice profiles and TTS (Phase 5).
 - Timing fit (Phase 6).
 - Selective audio routing (Phase 6A).
@@ -191,7 +198,7 @@ Phase 3: Spanish diarization and overlap metadata
 
 ## Следующий шаг
 
-Ожидать явной инструкции пользователя перед началом Phase 4: Spanish-only translation.
+Ожидать явной инструкции пользователя перед началом Phase 5: Provider-neutral voices and TTS.
 
 Пользователь запускает frontend/backend/worker вручную; агенты не должны автоматически запускать серверы или долгоживущие процессы.
 
@@ -201,28 +208,32 @@ Phase 3: Spanish diarization and overlap metadata
 
 ## Верификация
 
-Проверка после Phase 3:
+Проверка после Phase 4:
 
 Бэкенд:
 
-- `.\.venv\Scripts\python.exe -m ruff check .` пройден.
-- `.\.venv\Scripts\python.exe -m mypy app tests` пройден: 57 source files.
-- `.\.venv\Scripts\python.exe -m pytest --basetemp=.pytest_temp_review` пройден: 24 passed, 1 warning.
-- `.\.venv\Scripts\python.exe -m alembic upgrade head` пройден, применены миграции до `6dbc89117736_phase3_speakers_segments`.
+- `.\.venv\Scripts\python.exe -m ruff check app tests` пройден.
+- `.\.venv\Scripts\python.exe -m mypy app tests` пройден: 68 source files.
+- `.\.venv\Scripts\python.exe -m pytest --basetemp=.pytest_temp_phase4_review_2` пройден: 35 passed, 1 warning.
+- `.\.venv\Scripts\python.exe -m alembic heads` пройден: `0004_phase4 (head)`.
+- `.\.venv\Scripts\python.exe -m alembic upgrade head` пройден, миграция Phase 4 применена к локальной SQLite БД.
 - `python -m app.worker.main` не запускался: worker является долгоживущим процессом.
 
 Фронтенд:
 
 - `npm run lint` пройден.
 - `npm run typecheck` пройден.
-- `npm run test` пройден: 2 test files, 4 passed.
+- `npm run test` пройден: 3 test files, 6 passed.
 - `npm run build` пройден.
 - `npm run test:e2e` не запускался, потому что Playwright автоматически стартует dev-server.
 
 ## Known limitations
 
 - Block suggestion heuristic минимальный: он группирует raw segments по языку, сглаживает короткие выбросы и покрывает timeline `REVIEW` gap-ами. LLM/classifier provider не добавлялся.
-- Нет waveform/video timeline; frontend editor пока табличный.
+- Нет waveform/video timeline; frontend editor пока табличный и требует горизонтального скролла для translation review.
+- `MockTranslationProvider` проверяет workflow, но не является семантическим переводчиком.
+- `estimated_fit_ratio` основан только на длине текста и временном окне; измерение аудио и реальный timing fit остаются в Phase 6.
+- `OpenAICompatibleTranslationProvider` добавлен как optional adapter, но живой внешний API-вызов не выполнялся в локальной верификации.
 - `faster-whisper` adapter добавлен как optional provider, но зависимость не добавлена в `requirements.txt`; mock остаётся дефолтом.
 - Multipart upload сейчас реализован локальным parser-ом для одного поля `file`. Перед реальными файлами до 2 ГБ нужно заменить parser на потоковый вариант или подключить `python-multipart`.
 - `npm audit --omit=dev` ранее сообщал о 2 moderate vulnerabilities через встроенный в Next.js PostCSS в `next@16.2.9`; npm предлагал ломающий downgrade path, поэтому автоматическое исправление не применялось.

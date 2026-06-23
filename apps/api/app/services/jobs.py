@@ -58,6 +58,8 @@ def run_job(db: Session, settings: Settings, job: Job) -> None:
             _run_transcribe_job(db, settings, job)
         elif job.type == JobType.DIARIZE.value:
             _run_diarize_job(db, settings, job)
+        elif job.type == JobType.TRANSLATE.value:
+            _run_translate_job(db, settings, job)
         else:
             raise AppError("JOB_NOT_IMPLEMENTED", f"Тип задачи {job.type} пока не реализован.")
     except AppError as exc:
@@ -145,6 +147,34 @@ def _run_transcribe_job(db: Session, settings: Settings, job: Job) -> None:
     job.finished_at = datetime.now(UTC)
     project.status = ProjectStatus.READY_FOR_REVIEW.value
     project.last_error = None
+    db.commit()
+
+
+def _run_translate_job(db: Session, settings: Settings, job: Job) -> None:
+    project = db.get(Project, job.project_id)
+    if project is None:
+        raise AppError("PROJECT_NOT_FOUND", "Проект не найден.")
+
+    from app.services.translation import translate_project
+
+    result = translate_project(db, settings, project, job)
+    job.status = JobStatus.SUCCEEDED.value
+    job.progress = 100
+    job.stage_message = "Перевод завершён. Требуется проверка пользователем."
+    job.result_json = json.dumps(
+        {
+            "provider": result.provider,
+            "model": result.model,
+            "translated_count": result.translated_count,
+            "skipped_non_es_block_count": result.skipped_non_es_block_count,
+            "skipped_approved_count": result.skipped_approved_count,
+            "review_count": result.review_count,
+            "snapshot_warnings": result.snapshot_warnings,
+            "translations_path": "working/translations.json",
+        },
+        ensure_ascii=False,
+    )
+    job.finished_at = datetime.now(UTC)
     db.commit()
 
 

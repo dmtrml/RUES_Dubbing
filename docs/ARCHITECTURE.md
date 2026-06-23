@@ -41,11 +41,14 @@ Implemented:
 - `MockDiarizationProvider` and optional `PyannoteDiarizationProvider`;
 - DB models for `Speaker` and `Segment` (including migration);
 - diarization API routes for speakers and segments;
-- frontend panel for speakers and segments, and "Разделить по спикерам" action.
+- frontend panel for speakers and segments, and "Разделить по спикерам" action;
+- Spanish-only `TRANSLATE` jobs;
+- project glossary in SQLite;
+- provider-neutral mock/openai-compatible translation;
+- compact translation candidate, estimated fit ratio and manual approval flow.
 
 Not implemented yet:
 
-- translation (Phase 4);
 - VoxCPM2 / ElevenLabs TTS (Phase 5);
 - timing fit (Phase 6);
 - selective audio routing (Phase 6A);
@@ -109,10 +112,10 @@ Implemented:
 - `PROBE`
 - `TRANSCRIBE`
 - `DIARIZE`
+- `TRANSLATE`
 
 Present in code as placeholders / planned:
 
-- `TRANSLATE`
 - `GENERATE_TTS`
 - `REGENERATE_SEGMENT`
 - `RENDER_OUTPUTS`
@@ -151,6 +154,13 @@ Implemented diarization providers:
 - `PyannoteDiarizationProvider` as optional adapter.
 
 `pyannote.audio` импортируется лениво. Если библиотека не установлена или отсутствует `HF_TOKEN`, адаптер возвращает понятную ошибку, позволяя запускать тесты и Mock-провайдер без установки тяжелых ML зависимостей.
+
+Implemented translation providers:
+
+- `MockTranslationProvider` as the default end-to-end test provider;
+- `OpenAICompatibleTranslationProvider` as an optional backend adapter configured through `.env`.
+
+Translation reads and writes primary state in SQLite. `working/translations.json` and `working/segments.json` are secondary snapshots for export/debug and never replace the database as the source of truth.
 
 ## Language blocks
 
@@ -191,6 +201,21 @@ Implemented Phase 2.5:
 Результаты диаризации дублируются в JSON-файлы:
 - `data/projects/{project_id}/working/diarization.json` (сырые данные провайдера);
 - `data/projects/{project_id}/working/segments.json` (список сегментов/реплик).
+
+## Translation (Phase 4)
+
+Only segments whose `MediaBlock.mode` is `ES_DUB` are eligible. `RU_ORIGINAL` and `REVIEW` stay untouched. A repeated job skips every `approved=true` segment.
+
+Stored per segment:
+
+- `detected_language` and `language_confidence`;
+- `translated_text`;
+- `compact_translation` as a manual candidate;
+- `estimated_fit_ratio` as a text-only approximation;
+- `review_flags_json`;
+- provider/model metadata and approval state.
+
+The project remains `READY_FOR_REVIEW` after translation. Phase 4 does not measure audio duration, run `atempo`, regenerate shorter text automatically, synthesize speech or render media.
 
 ## TTS
 

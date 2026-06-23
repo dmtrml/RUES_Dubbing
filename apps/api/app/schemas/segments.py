@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SegmentWord(BaseModel):
@@ -20,8 +20,14 @@ class SegmentBase(BaseModel):
     speaker_id: str | None = None
     speaker_confidence: float | None = None
     detected_language: str = "unknown"
+    language_confidence: float | None = None
     source_text: str
     translated_text: str | None = None
+    compact_translation: str | None = None
+    estimated_fit_ratio: float | None = None
+    review_flags: list[str] = Field(default_factory=list)
+    translation_provider: str | None = None
+    translation_model: str | None = None
     skip_tts: bool = False
     approved: bool = False
     voice_profile_id: str | None = None
@@ -51,3 +57,6 @@ class SegmentUpdate(BaseModel):
     audio_action: str | None = None
     review_required: bool | None = None
     source_text: str | None = None
+    translated_text: str | None = None
+    compact_translation: str | None = None
+    detected_language: str | None = None
