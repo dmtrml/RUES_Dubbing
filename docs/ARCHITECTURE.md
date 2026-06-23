@@ -221,11 +221,13 @@ The project remains `READY_FOR_REVIEW` after translation. Phase 4 does not measu
 
 TTS provider-neutral:
 
-- `MockTTSProvider` — тесты;
+- `MockTTSProvider` — обязательный end-to-end сценарий;
 - `VoxCPM2Provider` — planned local-first provider;
 - `ElevenLabsProvider` — optional fallback.
 
-Pipeline не должен быть привязан к ElevenLabs.
+Pipeline не должен быть привязан к ElevenLabs. Подготовка Phase 5, модель данных, API, cache/history rules и критерии приёмки описаны в `docs/PHASE_5_PLAN.md`.
+
+Phase 5 хранит историю генераций и raw duration/fit metadata, но не выполняет shortening, timing fit, routing или rendering.
 
 ## Selective audio routing
 

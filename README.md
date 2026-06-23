@@ -13,7 +13,7 @@ Implemented:
 - **Phase 4** — Spanish-only translation, project glossary, compact translation candidate, estimated fit ratio and manual approval flow.
 
 Planned:
-- **Phase 5** — Provider-neutral voices and TTS.
+- **Phase 5** — Provider-neutral voices and TTS. Подготовительный технический план: `docs/PHASE_5_PLAN.md`.
 - **Phase 6** — Timing fit.
 - **Phase 6A** — Selective audio routing.
 - **Phase 7** — Outputs.

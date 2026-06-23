@@ -2,13 +2,15 @@
 
 ## Текущая фаза
 
-Phase 4: Spanish-only translation
+Phase 5: Provider-neutral voices and TTS
 
-Статус: завершено
+Статус: подготовка завершена, реализация не начата
+
+Технический план: `docs/PHASE_5_PLAN.md`.
 
 ## Последнее обновление
 
-2026-06-20
+2026-06-23
 
 ## Decision summary
 
@@ -137,6 +139,8 @@ Phase 4: Spanish-only translation
 
 ### Phase 5 — Provider-neutral voices and TTS
 
+Подготовка завершена; реализация не начата. Подробный порядок работ и acceptance criteria зафиксированы в `docs/PHASE_5_PLAN.md`.
+
 - VoiceProfile;
 - VoxCPM2Provider;
 - ElevenLabsProvider as optional fallback;
@@ -198,7 +202,8 @@ Phase 4: Spanish-only translation
 
 ## Следующий шаг
 
-Ожидать явной инструкции пользователя перед началом Phase 5: Provider-neutral voices and TTS.
+1. Начать Phase 5A из `docs/PHASE_5_PLAN.md`: DB models/migration, provider contracts, real mock WAV, eligibility/cache services и backend tests.
+2. Не начинать Phase 5B/C/D до прохождения acceptance Phase 5A.
 
 Пользователь запускает frontend/backend/worker вручную; агенты не должны автоматически запускать серверы или долгоживущие процессы.
 
